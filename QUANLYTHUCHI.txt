@@ -1,0 +1,1242 @@
+
+------------------------------------------------------------
+-- 0. Drop database if exists (FULL RECREATE)
+------------------------------------------------------------
+IF DB_ID(N'QUANLYTHUCHI') IS NOT NULL
+BEGIN
+    ALTER DATABASE QUANLYTHUCHI SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+    DROP DATABASE QUANLYTHUCHI;
+END
+GO
+
+
+CREATE DATABASE QUANLYTHUCHI;
+GO
+
+USE QUANLYTHUCHI;
+GO
+
+------------------------------------------------------------
+-- 2. CREATE TABLES
+-- Order: lookup -> entities -> details -> tax tables
+------------------------------------------------------------
+
+-- CATEGORIES (business keys kept manual)
+CREATE TABLE dbo.Categories
+(
+  Id INT NOT NULL PRIMARY KEY,
+  name NVARCHAR(255) NOT NULL,
+  type NVARCHAR(50) NOT NULL, -- 'income' | 'expense'
+  description NVARCHAR(4000) NULL
+);
+CREATE INDEX IX_Categories_Type ON dbo.Categories(type);
+CREATE UNIQUE INDEX UX_Categories_Name_Type ON dbo.Categories(name, type);
+GO
+
+-- CUSTOMERS (business keys manual)
+CREATE TABLE dbo.Customers
+(
+  Id INT NOT NULL PRIMARY KEY,
+  name NVARCHAR(255) NOT NULL,
+  email NVARCHAR(255) NULL,
+  phone NVARCHAR(50) NULL,
+  address NVARCHAR(4000) NULL
+);
+CREATE INDEX IX_Customers_Email ON dbo.Customers(email);
+CREATE INDEX IX_Customers_Name ON dbo.Customers(name);
+GO
+
+-- BUILDINGS
+CREATE TABLE dbo.Buildings
+(
+  Id INT NOT NULL PRIMARY KEY,
+  name NVARCHAR(255) NOT NULL,
+  address NVARCHAR(4000) NULL,
+  floors NVARCHAR(50) NULL,
+  totalApartments NVARCHAR(50) NULL,
+  constructionYear NVARCHAR(50) NULL,
+  status NVARCHAR(50) NULL
+);
+CREATE INDEX IX_Buildings_Status ON dbo.Buildings(status);
+GO
+
+-- APARTMENTS
+CREATE TABLE dbo.Apartments
+(
+  Id INT NOT NULL PRIMARY KEY,
+  name NVARCHAR(100) NOT NULL,
+  floor NVARCHAR(50) NULL,
+  buildingId INT NULL,
+  area DECIMAL(18,4) NULL,
+  rooms NVARCHAR(50) NULL,
+  customerId INT NULL,
+  CONSTRAINT FK_Apts_Customers FOREIGN KEY (customerId) REFERENCES dbo.Customers(Id) ON DELETE SET NULL,
+  CONSTRAINT FK_Apts_Buildings FOREIGN KEY (buildingId) REFERENCES dbo.Buildings(Id) ON DELETE SET NULL
+);
+CREATE INDEX IX_Apartments_CustomerId ON dbo.Apartments(customerId);
+CREATE INDEX IX_Apartments_BuildingId ON dbo.Apartments(buildingId);
+GO
+
+-- USERS (identity)
+CREATE TABLE dbo.Users
+(
+  Id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  fullName NVARCHAR(255) NULL,
+  email NVARCHAR(255) NULL,
+  password NVARCHAR(255) NULL,
+  role NVARCHAR(50) NULL,
+  token NVARCHAR(255) NULL,
+  CreatedAt DATETIME2(7) NOT NULL DEFAULT (SYSUTCDATETIME()),
+  UpdatedAt DATETIME2(7) NULL
+);
+CREATE UNIQUE INDEX UX_Users_Email ON dbo.Users(email) WHERE email IS NOT NULL;
+CREATE INDEX IX_Users_Role ON dbo.Users(role);
+GO
+
+-- INVOICES (business key manual)
+CREATE TABLE dbo.Invoices
+(
+  Id INT NOT NULL PRIMARY KEY,
+  invoiceNumber NVARCHAR(100) NULL,
+  customerId INT NULL,
+  apartmentId INT NULL,
+  issueDate DATE NOT NULL,
+  dueDate DATE NOT NULL,
+  status NVARCHAR(50) NULL,
+  totalAmount DECIMAL(18,2) NULL,
+  paidAmount DECIMAL(18,2) NULL,
+  paidDate DATE NULL,
+  notes NVARCHAR(4000) NULL,
+  CONSTRAINT FK_Invoices_Customers FOREIGN KEY (customerId) REFERENCES dbo.Customers(Id) ON DELETE SET NULL,
+  CONSTRAINT FK_Invoices_Apartments FOREIGN KEY (apartmentId) REFERENCES dbo.Apartments(Id) ON DELETE SET NULL
+);
+CREATE UNIQUE INDEX UX_Invoices_InvoiceNumber ON dbo.Invoices(invoiceNumber) WHERE invoiceNumber IS NOT NULL;
+CREATE INDEX IX_Invoices_Status ON dbo.Invoices(status);
+CREATE INDEX IX_Invoices_IssueDate ON dbo.Invoices(issueDate);
+CREATE INDEX IX_Invoices_DueDate ON dbo.Invoices(dueDate);
+GO
+
+-- INVOICE ITEMS (identity, with categoryId FK)
+CREATE TABLE dbo.InvoiceItems
+(
+  Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  invoiceId INT NOT NULL,
+  description NVARCHAR(255) NOT NULL,
+  amount DECIMAL(18,2) NOT NULL,
+  categoryId INT NULL,
+  CONSTRAINT FK_InvoiceItems_Invoices FOREIGN KEY (invoiceId) REFERENCES dbo.Invoices(Id) ON DELETE CASCADE,
+  CONSTRAINT FK_InvoiceItems_Categories FOREIGN KEY (categoryId) REFERENCES dbo.Categories(Id) ON DELETE SET NULL
+);
+CREATE INDEX IX_InvoiceItems_InvoiceId ON dbo.InvoiceItems(invoiceId);
+GO
+
+-- TRANSACTIONS (identity) - central ledger table
+CREATE TABLE dbo.Transactions
+(
+  Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  amount DECIMAL(18,2) NOT NULL,
+  [date] DATE NOT NULL,
+  categoryId INT NULL,
+  description NVARCHAR(4000) NULL,
+  [type] NVARCHAR(50) NOT NULL, -- 'income' | 'expense'
+  invoiceId INT NULL,
+  bidId INT NULL,
+  tenderId INT NULL,
+  contractorId INT NULL,
+  status NVARCHAR(50) NULL,
+  apartmentId INT NULL,
+  customerId INT NULL,
+  CONSTRAINT FK_Transactions_Categories FOREIGN KEY (categoryId) REFERENCES dbo.Categories(Id) ON DELETE SET NULL,
+  CONSTRAINT FK_Transactions_Invoices FOREIGN KEY (invoiceId) REFERENCES dbo.Invoices(Id) ON DELETE CASCADE
+);
+CREATE INDEX IX_Transactions_Date ON dbo.Transactions([date]);
+CREATE INDEX IX_Transactions_Type ON dbo.Transactions([type]);
+CREATE INDEX IX_Transactions_CategoryId ON dbo.Transactions(categoryId);
+CREATE INDEX IX_Transactions_InvoiceId ON dbo.Transactions(invoiceId);
+GO
+
+-- REPORTS
+CREATE TABLE dbo.Reports
+(
+  Id INT NOT NULL PRIMARY KEY,
+  month INT NOT NULL,
+  [year] INT NOT NULL,
+  totalIncome DECIMAL(18,2) NOT NULL,
+  totalExpense DECIMAL(18,2) NOT NULL,
+  balance DECIMAL(18,2) NOT NULL
+);
+CREATE UNIQUE INDEX UX_Reports_MonthYear ON dbo.Reports(month, [year]);
+GO
+
+-- REPORT DETAILS
+CREATE TABLE dbo.ReportDetails
+(
+  Id INT NOT NULL PRIMARY KEY,
+  reportId INT NOT NULL,
+  CONSTRAINT FK_ReportDetails_Reports FOREIGN KEY (reportId) REFERENCES dbo.Reports(Id) ON DELETE CASCADE
+);
+CREATE INDEX IX_ReportDetails_ReportId ON dbo.ReportDetails(reportId);
+GO
+
+-- REPORT CATEGORY DETAILS
+CREATE TABLE dbo.ReportCategoryDetails
+(
+  Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  reportDetailId INT NOT NULL,
+  categoryId INT NULL,
+  categoryName NVARCHAR(255) NOT NULL,
+  amount DECIMAL(18,2) NOT NULL,
+  [type] NVARCHAR(50) NULL,
+  CONSTRAINT FK_RCD_ReportDetails FOREIGN KEY (reportDetailId) REFERENCES dbo.ReportDetails(Id) ON DELETE CASCADE,
+  CONSTRAINT FK_RCD_Categories FOREIGN KEY (categoryId) REFERENCES dbo.Categories(Id) ON DELETE SET NULL
+);
+CREATE INDEX IX_RCD_ReportDetailId ON dbo.ReportCategoryDetails(reportDetailId);
+CREATE INDEX IX_RCD_CategoryId ON dbo.ReportCategoryDetails(categoryId);
+GO
+
+-- REPORT INVOICE SUMMARY
+CREATE TABLE dbo.ReportInvoiceSummary
+(
+  Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  reportDetailId INT NOT NULL UNIQUE,
+  totalIssued DECIMAL(18,2) NOT NULL,
+  totalPaid DECIMAL(18,2) NOT NULL,
+  totalOverdue DECIMAL(18,2) NOT NULL,
+  collectionRate DECIMAL(18,4) NOT NULL,
+  CONSTRAINT FK_RIS_ReportDetails FOREIGN KEY (reportDetailId) REFERENCES dbo.ReportDetails(Id) ON DELETE CASCADE
+);
+GO
+
+-- CONTRACTORS (business key manual)
+CREATE TABLE dbo.Contractors
+(
+  Id INT NOT NULL PRIMARY KEY,
+  name NVARCHAR(255) NOT NULL,
+  taxCode NVARCHAR(100) NULL,
+  address NVARCHAR(4000) NULL,
+  phone NVARCHAR(50) NULL,
+  email NVARCHAR(255) NULL,
+  representativeName NVARCHAR(255) NULL,
+  representativePosition NVARCHAR(255) NULL,
+  status NVARCHAR(50) NULL
+);
+CREATE INDEX IX_Contractors_Name ON dbo.Contractors(name);
+CREATE INDEX IX_Contractors_Status ON dbo.Contractors(status);
+GO
+
+-- TENDERS (business key manual)
+CREATE TABLE dbo.Tenders
+(
+  Id INT NOT NULL PRIMARY KEY,
+  code NVARCHAR(100) NULL,
+  name NVARCHAR(255) NOT NULL,
+  description NVARCHAR(4000) NULL,
+  estimatedBudget DECIMAL(18,2) NULL,
+  startDate DATE NULL,
+  endDate DATE NULL,
+  status NVARCHAR(50) NULL,
+  createdBy BIGINT NULL,
+  createdAt DATE NULL,
+  CONSTRAINT FK_Tenders_Users FOREIGN KEY (createdBy) REFERENCES dbo.Users(Id) ON DELETE SET NULL
+);
+CREATE UNIQUE INDEX UX_Tenders_Code ON dbo.Tenders(code) WHERE code IS NOT NULL;
+CREATE INDEX IX_Tenders_Status ON dbo.Tenders(status);
+GO
+
+-- TENDER DOCUMENTS
+CREATE TABLE dbo.TenderDocuments
+(
+  Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  tenderId INT NOT NULL,
+  [value] NVARCHAR(4000) NULL,
+  CONSTRAINT FK_TenderDocuments_Tenders FOREIGN KEY (tenderId) REFERENCES dbo.Tenders(Id) ON DELETE CASCADE
+);
+CREATE INDEX IX_TenderDocuments_TenderId ON dbo.TenderDocuments(tenderId);
+GO
+
+-- BIDS
+CREATE TABLE dbo.Bids
+(
+  Id INT NOT NULL PRIMARY KEY,
+  tenderId INT NOT NULL,
+  contractorId INT NOT NULL,
+  bidAmount DECIMAL(18,2) NOT NULL,
+  bidDate DATE NOT NULL,
+  technicalScore DECIMAL(18,4) NULL,
+  financialScore DECIMAL(18,4) NULL,
+  status NVARCHAR(50) NULL,
+  CONSTRAINT FK_Bids_Tenders FOREIGN KEY (tenderId) REFERENCES dbo.Tenders(Id) ON DELETE CASCADE,
+  CONSTRAINT FK_Bids_Contractors FOREIGN KEY (contractorId) REFERENCES dbo.Contractors(Id) ON DELETE CASCADE
+);
+CREATE INDEX IX_Bids_TenderId ON dbo.Bids(tenderId);
+CREATE INDEX IX_Bids_ContractorId ON dbo.Bids(contractorId);
+CREATE INDEX IX_Bids_Status ON dbo.Bids(status);
+GO
+
+-- Back-reference FKs from Transactions
+ALTER TABLE dbo.Transactions
+  ADD CONSTRAINT FK_Transactions_Bids FOREIGN KEY (bidId) REFERENCES dbo.Bids(Id) ON DELETE SET NULL;
+GO
+
+ALTER TABLE dbo.Transactions
+  ADD CONSTRAINT FK_Transactions_Tenders FOREIGN KEY (tenderId) REFERENCES dbo.Tenders(Id) ON DELETE NO ACTION;
+GO
+
+ALTER TABLE dbo.Transactions
+  ADD CONSTRAINT FK_Transactions_Contractors FOREIGN KEY (contractorId) REFERENCES dbo.Contractors(Id) ON DELETE NO ACTION;
+GO
+
+-- TAX MODULE tables
+CREATE TABLE dbo.TaxTypes
+(
+  Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  Code NVARCHAR(50) NOT NULL UNIQUE,
+  Name NVARCHAR(255) NOT NULL,
+  DefaultRate DECIMAL(5,2) NOT NULL,
+  DefaultDirection NVARCHAR(10) NOT NULL, -- 'OUTPUT' | 'INPUT'
+  IsActive BIT NOT NULL DEFAULT 1
+);
+GO
+
+CREATE TABLE dbo.TaxRules
+(
+  Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  Name NVARCHAR(255) NOT NULL,
+  CategoryID INT NOT NULL,
+  TaxTypeID INT NOT NULL,
+  IsExempt BIT NOT NULL DEFAULT 0,
+  RateOverride DECIMAL(5,2) NULL,
+  IsTaxInclusive BIT NOT NULL DEFAULT 1, -- TRUE = số tiền đã bao gồm thuế (tax-inclusive), FALSE = số tiền chưa thuế (tax-exclusive)
+  StartDate DATE NOT NULL,
+  EndDate DATE NOT NULL,
+  Priority INT NOT NULL DEFAULT 100,
+  CONSTRAINT FK_TaxRules_TaxTypes FOREIGN KEY (TaxTypeID) REFERENCES dbo.TaxTypes(Id),
+  CONSTRAINT FK_TaxRules_Categories FOREIGN KEY (CategoryID) REFERENCES dbo.Categories(Id) ON DELETE CASCADE
+);
+CREATE INDEX IX_TaxRules_Category_Date ON dbo.TaxRules(CategoryID, StartDate, EndDate);
+GO
+
+CREATE TABLE dbo.TransactionTaxes
+(
+  Id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  TransactionID INT NOT NULL,
+  TaxTypeID INT NOT NULL,
+  BaseAmount DECIMAL(18,2) NOT NULL,
+  AppliedRate DECIMAL(5,2) NOT NULL,
+  TaxAmount DECIMAL(18,2) NOT NULL,
+  TaxDirection NVARCHAR(10) NOT NULL,
+  CreatedAt DATETIME2(7) NOT NULL DEFAULT (SYSUTCDATETIME()),
+  CONSTRAINT FK_TransactionTaxes_Transactions FOREIGN KEY (TransactionID) REFERENCES dbo.Transactions(Id) ON DELETE CASCADE,
+  CONSTRAINT FK_TransactionTaxes_TaxTypes FOREIGN KEY (TaxTypeID) REFERENCES dbo.TaxTypes(Id)
+);
+CREATE UNIQUE INDEX UX_TransactionTaxes_Unique ON dbo.TransactionTaxes(TransactionID, TaxTypeID);
+GO
+
+CREATE TABLE dbo.InvoiceTaxes
+(
+  Id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  InvoiceID INT NOT NULL,
+  TaxTypeID INT NOT NULL,
+  TotalBaseAmount DECIMAL(18,2) NOT NULL,
+  TotalTaxAmount DECIMAL(18,2) NOT NULL,
+  CreatedAt DATETIME2(7) NOT NULL DEFAULT (SYSUTCDATETIME()),
+  CONSTRAINT FK_InvoiceTaxes_Invoices FOREIGN KEY (InvoiceID) REFERENCES dbo.Invoices(Id) ON DELETE CASCADE,
+  CONSTRAINT FK_InvoiceTaxes_TaxTypes FOREIGN KEY (TaxTypeID) REFERENCES dbo.TaxTypes(Id)
+);
+CREATE UNIQUE INDEX UX_InvoiceTaxes_Unique ON dbo.InvoiceTaxes(InvoiceID, TaxTypeID);
+GO
+
+------------------------------------------------------------
+-- MEDIA CONSULTING MODULE tables
+------------------------------------------------------------
+
+-- NEWS TABLE
+CREATE TABLE dbo.News
+(
+  Id               INT            NOT NULL PRIMARY KEY,
+  title            NVARCHAR(500)  NOT NULL,
+  content          NVARCHAR(MAX) NULL,
+  category         NVARCHAR(100) NULL,
+  status           NVARCHAR(50)  NULL DEFAULT 'draft',
+  authorId         BIGINT         NULL,  -- FK to Users (người tạo tin tức)
+  buildingId       INT            NULL,  -- FK to Buildings (tin tức có thể gắn với tòa nhà cụ thể)
+  sendDate         DATETIME2(7)  NULL,
+  publishedDate    DATETIME2(7)  NULL,
+  images           NVARCHAR(MAX) NULL DEFAULT '[]',
+  createdAt        DATETIME2(7)  NOT NULL DEFAULT (SYSUTCDATETIME()),
+  updatedAt        DATETIME2(7)  NULL,
+  CONSTRAINT FK_News_Users FOREIGN KEY (authorId) REFERENCES dbo.Users(Id) ON DELETE SET NULL,
+  CONSTRAINT FK_News_Buildings FOREIGN KEY (buildingId) REFERENCES dbo.Buildings(Id) ON DELETE SET NULL
+);
+CREATE INDEX IX_News_Status ON dbo.News(status);
+CREATE INDEX IX_News_Category ON dbo.News(category);
+CREATE INDEX IX_News_CreatedAt ON dbo.News(createdAt);
+CREATE INDEX IX_News_AuthorId ON dbo.News(authorId);
+CREATE INDEX IX_News_BuildingId ON dbo.News(buildingId);
+GO
+
+-- POSTS TABLE
+CREATE TABLE dbo.Posts
+(
+  Id               INT            NOT NULL PRIMARY KEY,
+  title            NVARCHAR(500)  NOT NULL,
+  content          NVARCHAR(MAX) NULL,
+  senderId         INT            NULL,  -- FK to Customers (cư dân gửi bài viết)
+  apartmentId      INT            NULL,  -- FK to Apartments (bài viết từ căn hộ nào)
+  topic            NVARCHAR(100) NULL,
+  status           NVARCHAR(50)  NULL DEFAULT 'pending',
+  imageUrl         NVARCHAR(MAX) NULL,  -- Hỗ trợ base64 dài
+  createdAt        DATETIME2(7)  NOT NULL DEFAULT (SYSUTCDATETIME()),
+  updatedAt        DATETIME2(7)  NULL,
+  CONSTRAINT FK_Posts_Customers FOREIGN KEY (senderId) REFERENCES dbo.Customers(Id) ON DELETE SET NULL,
+  CONSTRAINT FK_Posts_Apartments FOREIGN KEY (apartmentId) REFERENCES dbo.Apartments(Id) ON DELETE SET NULL
+);
+CREATE INDEX IX_Posts_Status ON dbo.Posts(status);
+CREATE INDEX IX_Posts_Topic ON dbo.Posts(topic);
+CREATE INDEX IX_Posts_CreatedAt ON dbo.Posts(createdAt);
+CREATE INDEX IX_Posts_SenderId ON dbo.Posts(senderId);
+CREATE INDEX IX_Posts_ApartmentId ON dbo.Posts(apartmentId);
+GO
+
+-- COMMENTS TABLE
+CREATE TABLE dbo.Comments
+(
+  Id               INT            NOT NULL PRIMARY KEY,
+  title            NVARCHAR(500)  NULL,
+  content          NVARCHAR(MAX) NOT NULL,
+  creatorId        INT            NULL,  -- FK to Customers (cư dân gửi góp ý)
+  apartmentId      INT            NULL,  -- FK to Apartments (góp ý từ căn hộ nào)
+  type             NVARCHAR(100) NULL,
+  status           NVARCHAR(50)  NULL DEFAULT 'pending',
+  feedbacks        NVARCHAR(MAX) NULL DEFAULT '[]',
+  isDeletedByAdmin BIT           NULL DEFAULT 0,
+  createdAt        DATETIME2(7)  NOT NULL DEFAULT (SYSUTCDATETIME()),
+  updatedAt        DATETIME2(7)  NULL,
+  CONSTRAINT FK_Comments_Customers FOREIGN KEY (creatorId) REFERENCES dbo.Customers(Id) ON DELETE SET NULL,
+  CONSTRAINT FK_Comments_Apartments FOREIGN KEY (apartmentId) REFERENCES dbo.Apartments(Id) ON DELETE SET NULL
+);
+CREATE INDEX IX_Comments_Status ON dbo.Comments(status);
+CREATE INDEX IX_Comments_Type ON dbo.Comments(type);
+CREATE INDEX IX_Comments_CreatedAt ON dbo.Comments(createdAt);
+CREATE INDEX IX_Comments_CreatorId ON dbo.Comments(creatorId);
+CREATE INDEX IX_Comments_ApartmentId ON dbo.Comments(apartmentId);
+GO
+
+-- NOTIFICATIONS TABLE
+CREATE TABLE dbo.Notifications
+(
+  Id               INT            NOT NULL PRIMARY KEY,
+  title            NVARCHAR(500)  NOT NULL,
+  content          NVARCHAR(MAX) NULL,
+  type             NVARCHAR(100) NULL DEFAULT 'Chung',
+  senderId         BIGINT         NULL,  -- FK to Users (người gửi thông báo)
+  buildingId       INT            NULL,  -- FK to Buildings (thông báo có thể gắn với tòa nhà cụ thể)
+  images           NVARCHAR(MAX) NULL DEFAULT '[]',
+  sendDate         DATETIME2(7)  NULL,
+  isActive         BIT            NULL DEFAULT 1,
+  editedToId       INT            NULL,  -- FK to Notifications (thông báo được chỉnh sửa từ thông báo nào)
+  createdAt        DATETIME2(7)  NOT NULL DEFAULT (SYSUTCDATETIME()),
+  updatedAt        DATETIME2(7)  NULL,
+  CONSTRAINT FK_Notifications_Users FOREIGN KEY (senderId) REFERENCES dbo.Users(Id) ON DELETE SET NULL,
+  CONSTRAINT FK_Notifications_Buildings FOREIGN KEY (buildingId) REFERENCES dbo.Buildings(Id) ON DELETE SET NULL,
+  CONSTRAINT FK_Notifications_EditedTo FOREIGN KEY (editedToId) REFERENCES dbo.Notifications(Id) ON DELETE NO ACTION
+);
+CREATE INDEX IX_Notifications_Type ON dbo.Notifications(type);
+CREATE INDEX IX_Notifications_IsActive ON dbo.Notifications(isActive);
+CREATE INDEX IX_Notifications_SendDate ON dbo.Notifications(sendDate);
+CREATE INDEX IX_Notifications_CreatedAt ON dbo.Notifications(createdAt);
+CREATE INDEX IX_Notifications_SenderId ON dbo.Notifications(senderId);
+CREATE INDEX IX_Notifications_BuildingId ON dbo.Notifications(buildingId);
+GO
+
+-- VOTES TABLE
+CREATE TABLE dbo.Votes
+(
+  Id               INT            NOT NULL PRIMARY KEY,
+  Title            NVARCHAR(500)  NOT NULL,
+  StartDate        DATETIME2(7)  NULL,
+  EndDate          DATETIME2(7)  NULL,
+  CreatedById      BIGINT         NULL,  -- FK to Users (người tạo biểu quyết)
+  buildingId       INT            NULL,  -- FK to Buildings (biểu quyết có thể gắn với tòa nhà cụ thể)
+  createdAt        DATETIME2(7)  NOT NULL DEFAULT (SYSUTCDATETIME()),
+  updatedAt        DATETIME2(7)  NULL,
+  CONSTRAINT FK_Votes_Users FOREIGN KEY (CreatedById) REFERENCES dbo.Users(Id) ON DELETE SET NULL,
+  CONSTRAINT FK_Votes_Buildings FOREIGN KEY (buildingId) REFERENCES dbo.Buildings(Id) ON DELETE SET NULL
+);
+CREATE INDEX IX_Votes_StartDate ON dbo.Votes(StartDate);
+CREATE INDEX IX_Votes_EndDate ON dbo.Votes(EndDate);
+CREATE INDEX IX_Votes_CreatedAt ON dbo.Votes(createdAt);
+CREATE INDEX IX_Votes_CreatedById ON dbo.Votes(CreatedById);
+CREATE INDEX IX_Votes_BuildingId ON dbo.Votes(buildingId);
+GO
+
+-- VOTERESULTS TABLE
+CREATE TABLE dbo.VoteResults
+(
+  Id               INT            NOT NULL PRIMARY KEY,
+  VoteId           INT            NOT NULL,
+  UserId           BIGINT         NULL,  -- FK to Users (người dùng hệ thống bỏ phiếu)
+  ResidentId       INT            NULL,  -- FK to Customers (cư dân bỏ phiếu)
+  choice           NVARCHAR(100) NULL,
+  createdAt        DATETIME2(7)  NOT NULL DEFAULT (SYSUTCDATETIME()),
+  CONSTRAINT FK_VoteResults_Votes FOREIGN KEY (VoteId) REFERENCES dbo.Votes(Id) ON DELETE CASCADE,
+  CONSTRAINT FK_VoteResults_Users FOREIGN KEY (UserId) REFERENCES dbo.Users(Id) ON DELETE SET NULL,
+  CONSTRAINT FK_VoteResults_Customers FOREIGN KEY (ResidentId) REFERENCES dbo.Customers(Id) ON DELETE SET NULL
+);
+CREATE INDEX IX_VoteResults_VoteId ON dbo.VoteResults(VoteId);
+CREATE INDEX IX_VoteResults_UserId ON dbo.VoteResults(UserId);
+CREATE INDEX IX_VoteResults_ResidentId ON dbo.VoteResults(ResidentId);
+GO
+
+------------------------------------------------------------
+-- 3. SEED DATA
+------------------------------------------------------------
+
+-- USERS
+INSERT INTO dbo.Users (fullName, email, password, role)
+VALUES
+(N'Nguyễn Văn An', N'an.nguyen@example.com', N'P@ss123', N'admin'),
+(N'Trần Thị Bình', N'binh.tran@example.com', N'P@ss123', N'manager'),
+(N'Lê Hữu Cường', N'cuong.le@example.com', N'P@ss123', N'staff'),
+(N'Phạm Mai Dung', N'dung.pham@example.com', N'P@ss123', N'tender_manager'),
+(N'Hoàng Gia Em', N'em.hoang@example.com', N'P@ss123', N'manager'),
+(N'Trần Thị Trinh', N'tranthingoctrinh@123', N'123456', N'media_consulting_manager'),
+(N'Nguyễn Văn Media', N'media.consulting@example.com', N'P@ss123', N'media_consulting_manager'),
+(N'Lê Thị Truyền Thông', N'truyenthong@example.com', N'P@ss123', N'media_consulting_manager');
+GO
+
+-- CATEGORIES (complete set 101..121)
+INSERT INTO dbo.Categories (Id, name, type, description) VALUES
+(101, N'Phí dịch vụ', N'income', N'Thu phí dịch vụ định kỳ'),
+(102, N'Bảo trì & sửa chữa (OPEX)', N'expense', N'Sửa chữa nhỏ, vật tư, nhân công'),
+(103, N'Lương nhân viên', N'expense', N'Chi phí trả lương'),
+(104, N'Điện nước', N'expense', N'Chi phí điện nước khu vực chung'),
+(105, N'Phí gửi xe', N'income', N'Thu phí giữ xe cư dân'),
+(106, N'Phí phạt', N'income', N'Phạt nội quy'),
+(107, N'Phí sử dụng tiện ích', N'income', N'Phí hồ bơi/gym/BBQ'),
+(108, N'Phí cho thuê mặt bằng / quảng cáo', N'income', N'Thu tiền cho thuê ki-ốt, biển quảng cáo'),
+(109, N'Thu nhập lãi / hoàn trả / bồi thường', N'income', N'Lãi ngân hàng, hoàn trả, bồi thường'),
+(110, N'Điện khu vực chung', N'expense', N'Điện hành lang, đèn chiếu sáng chung'),
+(111, N'Nước khu vực chung', N'expense', N'Nước dùng cho vệ sinh chung, cây xanh'),
+(112, N'Vệ sinh & thu gom rác', N'expense', N'Hợp đồng vệ sinh và thu gom rác sinh hoạt'),
+(113, N'An ninh / bảo vệ', N'expense', N'Lương hoặc phí thuê dịch vụ bảo vệ'),
+(114, N'Lương & phụ cấp nhân viên', N'expense', N'Lương quản lý, kỹ thuật, hành chính (tổng)'),
+(115, N'Bảo hiểm tòa nhà', N'expense', N'Bảo hiểm tài sản/trách nhiệm'),
+(116, N'Thuế & lệ phí', N'expense', N'Thuế, phí hành chính, chi phí pháp lý'),
+(117, N'Chi phí văn phòng & quản trị', N'expense', N'Văn phòng phẩm, điện thoại, phần mềm'),
+(118, N'Thuê ngoài / nhà thầu', N'expense', N'Thanh toán cho nhà thầu (dự án, nâng cấp)'),
+(119, N'Phí quản lý chung', N'income', N'Phí quản lý định kỳ (căn hộ) — theo m² hoặc cố định'),
+(120, N'Phí Bảo Trì 2% (Thu)', N'income', N'Khoản thu 2% quỹ bảo trì (Miễn VAT)'),
+(121, N'Thu hộ Thuế Đất PNN', N'income', N'Khoản thu hộ cho cơ quan thuế (Miễn VAT)');
+GO
+
+-- CUSTOMERS
+INSERT INTO dbo.Customers (Id, name, email, phone, address) VALUES
+(201, N'Nguyễn Minh Khang', N'khang.nguyen@example.com', N'0901111222', N'Landmark 81, Lầu 12, Căn L1'),
+(202, N'Trần Đức Anh', N'anh.tran@example.com', N'0902222333', N'Landmark 81, Lầu 14, Căn L2'),
+(203, N'Lê Quốc Huy', N'huy.le@example.com', N'0903333444', N'Landmark 81, Lầu 10, Căn L3'),
+(204, N'Phạm Gia Bảo', N'bao.pham@example.com', N'0904444555', N'Landmark 81, Lầu 11, Căn L4'),
+(205, N'Hoàng Nhật Minh', N'minh.hoang@example.com', N'0905555666', N'Landmark 81, Lầu 9, Căn L5');
+GO
+
+-- BUILDINGS
+INSERT INTO dbo.Buildings (Id, name, address, floors, totalApartments, constructionYear, status) VALUES
+(301, N'Tòa nhà A', N'123 Nguyễn Huệ, Q1, TP.HCM', N'20', N'120', N'2017', N'active'),
+(302, N'Tòa nhà B', N'456 Lê Lợi, Q1, TP.HCM', N'15', N'90',  N'2018', N'active'),
+(303, N'Tòa nhà C', N'789 Đồng Khởi, Q1, TP.HCM', N'25', N'150', N'2019', N'active'),
+(304, N'Tòa nhà D', N'12 Phạm Ngũ Lão, Q1, TP.HCM', N'10', N'60',  N'2020', N'active'),
+(305, N'Tòa nhà E', N'35 Trần Hưng Đạo, Q1, TP.HCM', N'12', N'72',  N'2016', N'inactive');
+GO
+
+-- APARTMENTS
+INSERT INTO dbo.Apartments (Id, name, floor, buildingId, area, rooms, customerId) VALUES
+(401, N'L-101', N'1',  301, 65.0000, N'101', 201),
+(402, N'L-204', N'2',  301, 70.0000, N'204', 202),
+(403, N'B-202', N'2',  302, 80.0000, N'202', 203),
+(404, N'C-301', N'3',  303, 95.5000, N'301', 204),
+(405, N'C-302', N'3',  303, 90.2500, N'302', 205);
+GO
+
+-- INVOICES (business keys preserved)
+INSERT INTO dbo.Invoices (Id, invoiceNumber, customerId, apartmentId, issueDate, dueDate, status, totalAmount, paidAmount, paidDate, notes) VALUES
+(501, N'INV-2025-001', 201, 401, '2025-06-01', '2025-06-15', N'paid',    1500000, 1500000, '2025-06-05', N'Thanh toán đúng hạn'),
+(502, N'INV-2025-002', 202, 402, '2025-06-01', '2025-06-15', N'partial', 2000000, 1200000, '2025-06-10', N'Đã thanh toán một phần'),
+(503, N'INV-2025-003', 203, 403, '2025-06-01', '2025-06-20', N'pending', 1200000,       0, NULL,        N'Chờ thanh toán'),
+(504, N'INV-2025-004', 204, 404, '2025-06-05', '2025-06-20', N'paid',    1800000, 1800000, '2025-06-12', N'OK'),
+(505, N'INV-2025-005', 205, 405, '2025-06-10', '2025-06-25', N'overdue', 1700000,  500000, '2025-06-26', N'Quá hạn, còn thiếu');
+GO
+
+-- INVOICE ITEMS (include categoryId)
+-- Mapping:
+-- 501: Phí dịch vụ (101), Phí gửi xe (105)
+-- 502: Phí dịch vụ (101), Phí bảo trì thu (120)  -- use category 120 for thu bảo trì
+-- 503: Phí dịch vụ (101)
+INSERT INTO dbo.InvoiceItems (invoiceId, description, amount, categoryId) VALUES
+(501, N'Phí dịch vụ tháng 6/2025', 1200000, 101),
+(501, N'Phí gửi xe tháng 6/2025',   300000, 105),
+(502, N'Phí dịch vụ tháng 6/2025', 1200000, 101),
+(502, N'Phí bảo trì tháng 6/2025',  800000, 120),
+(503, N'Phí dịch vụ tháng 6/2025', 1200000, 101);
+GO
+
+-- CONTRACTORS
+INSERT INTO dbo.Contractors (Id, name, taxCode, address, phone, email, representativeName, representativePosition, status) VALUES
+(801, N'CTY TNHH Xây dựng ABC',       N'0310000001', N'123 Lê Lợi, Q1, TP.HCM', N'0909000001', N'contact@abc.com',         N'Nguyễn Văn Á', N'Giám đốc',           N'active'),
+(802, N'CT CP Kỹ thuật Điện MNP',     N'0310000002', N'456 Nguyễn Huệ, Q1',     N'0909000002', N'info@mnp-electric.com',   N'Trần Thị Ấ',   N'Tổng giám đốc',       N'active'),
+(803, N'CT TNHH Dịch vụ Vệ sinh SS',  N'0310000003', N'789 CMT8, Q3',            N'0909000003', N'contact@cleanss.com',    N'Phạm Văn Ẫ',   N'Giám đốc điều hành', N'active'),
+(804, N'CT CP An Ninh Toàn Cầu',      N'0310000004', N'45 Nguyễn Cư Trinh, Q1', N'0909000004', N'sales@antoan.com',        N'Lê Thị Ân',     N'Trưởng phòng KD',     N'inactive'),
+(805, N'CT TNHH Môi Trường Xanh',     N'0310000005', N'18 Phạm Văn Đồng, TP.HCM', N'0909000005', N'info@xanhmt.com',       N'Lê Quang Đạt', N'Giám đốc',           N'banned');
+GO
+
+-- TENDERS
+INSERT INTO dbo.Tenders (Id, code, name, description, estimatedBudget, startDate, endDate, status, createdBy, createdAt) VALUES
+(901, N'GT001', N'Vệ sinh khu vực chung',        N'Dịch vụ vệ sinh định kỳ',              200000000, '2025-06-01', '2025-07-01', N'dang_mo_thau', NULL, '2025-06-01'),
+(902, N'GT002', N'Chăm sóc cây xanh',            N'Bảo dưỡng & trồng mới cây xanh',       350000000, '2025-06-05', '2025-07-05', N'dang_mo_thau', NULL, '2025-06-05'),
+(903, N'GT003', N'Bảo trì hệ thống điện',        N'Kiểm tra, thay thế thiết bị điện',     500000000, '2025-06-10', '2025-07-20', N'da_dong_thau', NULL, '2025-06-10'),
+(904, N'GT004', N'Sơn lại tòa nhà B',            N'Sơn ngoại thất & khu vực chung',       800000000, '2025-06-15', '2025-08-30', N'dang_mo_thau', NULL, '2025-06-15'),
+(905, N'GT005', N'Lắp đặt hệ thống camera',      N'Camera giám sát toàn khu',            1200000000, '2025-06-20', '2025-09-01', N'da_hoan_thanh', NULL, '2025-06-20');
+GO
+
+-- TENDER DOCUMENTS
+INSERT INTO dbo.TenderDocuments (tenderId, [value]) VALUES
+(901, N'/docs/gt001/specs.pdf'),
+(901, N'/docs/gt001/scope.docx'),
+(902, N'/docs/gt002/specs.pdf'),
+(903, N'/docs/gt003/checklist.xlsx'),
+(905, N'/docs/gt005/contract.pdf');
+GO
+
+-- BIDS
+INSERT INTO dbo.Bids (Id, tenderId, contractorId, bidAmount, bidDate, technicalScore, financialScore, status) VALUES
+(1001, 901, 801, 180000000, '2025-06-10', 88.0000, 85.0000, N'approved'),
+(1002, 901, 802, 190000000, '2025-06-11', 80.0000, 82.0000, N'pending'),
+(1003, 902, 803, 320000000, '2025-06-12', 86.0000, 84.0000, N'pending'),
+(1004, 903, 804, 470000000, '2025-06-15', 78.0000, 80.0000, N'rejected'),
+(1005, 905, 805, 1150000000, '2025-06-25', 90.0000, 88.0000, N'approved');
+GO
+
+-- TRANSACTIONS (Id is IDENTITY so do not specify Id)
+-- Insert representative ledger rows corresponding to earlier examples
+INSERT INTO dbo.Transactions ([amount], [date], categoryId, description, [type], invoiceId, bidId, tenderId, contractorId, status, apartmentId, customerId)
+VALUES
+(1200000, '2025-06-05', 101, N'Thu phí dịch vụ - INV-2025-001', N'income', 501, NULL, NULL, NULL, N'paid', 401, 201),
+(300000,  '2025-06-05', 105, N'Thu phí gửi xe - INV-2025-001',    N'income', 501, NULL, NULL, NULL, N'paid', 401, 201),
+(25000000,'2025-06-10', 103, N'Chi lương nhân viên tháng 6',     N'expense', NULL, NULL, NULL, NULL, N'paid', NULL, NULL),
+(1700000, '2025-06-26', 120, N'Thu phí bảo trì (một phần)',      N'income', 505, NULL, NULL, NULL, N'paid', NULL, 205),
+(15000000,'2025-06-12', 104, N'Chi điện nước khu vực chung',     N'expense', NULL, NULL, NULL, NULL, N'paid', NULL, NULL);
+GO
+
+-- REPORTS + DETAILS + CATEGORY DETAILS + SUMMARY (sample)
+INSERT INTO dbo.Reports (Id, month, [year], totalIncome, totalExpense, balance) VALUES
+(601, 5,  2025, 75000000, 50000000, 25000000),
+(602, 6,  2025, 65000000, 52000000, 13000000),
+(603, 7,  2025, 40000000, 45000000, -5000000),
+(604, 8,  2025, 80000000, 60000000, 20000000),
+(605, 12, 2024, 90000000, 85000000, 5000000);
+GO
+
+INSERT INTO dbo.ReportDetails (Id, reportId) VALUES
+(701, 601), (702, 602), (703, 603), (704, 604), (705, 605);
+GO
+
+INSERT INTO dbo.ReportCategoryDetails (reportDetailId, categoryId, categoryName, amount, [type]) VALUES
+(701, 101, N'Phí dịch vụ',     30000000, N'income'),
+(701, 120, N'Phí bảo trì',     20000000, N'income'),
+(701, 103, N'Lương nhân viên', 25000000, N'expense'),
+(702, 101, N'Phí dịch vụ',     35000000, N'income'),
+(702, 104, N'Điện nước',       17000000, N'expense');
+GO
+
+INSERT INTO dbo.ReportInvoiceSummary (reportDetailId, totalIssued, totalPaid, totalOverdue, collectionRate) VALUES
+(701, 8000000,  6500000, 1500000, 81.2500),
+(702, 9000000,  7000000, 2000000, 77.7778),
+(703, 5000000,  3000000, 2000000, 60.0000),
+(704, 12000000, 9000000, 3000000, 75.0000),
+(705, 15000000, 13000000, 2000000, 86.6667);
+GO
+
+------------------------------------------------------------
+-- MEDIA CONSULTING SEED DATA
+------------------------------------------------------------
+
+-- NEWS (Media Consulting)
+-- Users: 6=Trần Thị Trinh, 7=Nguyễn Văn Media, 8=Lê Thị Truyền Thông
+-- Buildings: 301=Tòa A, 302=Tòa B, 303=Tòa C
+INSERT INTO dbo.News (Id, title, content, category, status, authorId, buildingId, sendDate, publishedDate, images) VALUES
+(2001, N'Thông báo về việc nâng cấp hệ thống thang máy', N'Nội dung chi tiết về việc nâng cấp hệ thống thang máy trong tháng tới...', N'Thông báo', N'published', 6, 301, '2025-01-15 08:00:00', '2025-01-15 08:00:00', N'[]'),
+(2002, N'Chương trình khuyến mãi dịch vụ mới', N'Giới thiệu các gói dịch vụ mới với nhiều ưu đãi hấp dẫn...', N'Khuyến mãi', N'published', 7, 302, '2025-01-16 09:00:00', '2025-01-16 09:00:00', N'[]'),
+(2003, N'Hướng dẫn sử dụng ứng dụng quản lý', N'Hướng dẫn chi tiết cách sử dụng ứng dụng quản lý tòa nhà...', N'Hướng dẫn', N'published', 8, 303, '2025-01-17 10:00:00', '2025-01-17 10:00:00', N'[]'),
+(2004, N'Lịch bảo trì định kỳ tháng 2/2025', N'Thông báo lịch bảo trì các thiết bị trong tháng 2...', N'Bảo trì', N'draft', 6, 301, NULL, NULL, N'[]'),
+(2005, N'Kết quả cuộc họp ban quản lý', N'Tóm tắt nội dung và quyết định từ cuộc họp ban quản lý...', N'Tin tức', N'published', 7, NULL, '2025-01-18 14:00:00', '2025-01-18 14:00:00', N'[]'),
+(2006, N'Thông báo về việc thu phí dịch vụ', N'Thông báo về mức phí dịch vụ mới áp dụng từ tháng 3...', N'Thông báo', N'published', 8, 302, '2025-01-19 08:30:00', '2025-01-19 08:30:00', N'[]'),
+(2007, N'Chương trình văn nghệ kỷ niệm', N'Thông báo về chương trình văn nghệ kỷ niệm ngày thành lập...', N'Sự kiện', N'published', 6, 303, '2025-01-20 10:00:00', '2025-01-20 10:00:00', N'[]'),
+(2008, N'Hướng dẫn đăng ký dịch vụ online', N'Hướng dẫn cách đăng ký các dịch vụ qua ứng dụng...', N'Hướng dẫn', N'published', 7, NULL, '2025-01-21 11:00:00', '2025-01-21 11:00:00', N'[]'),
+(2009, N'Thông báo về an ninh tòa nhà', N'Các biện pháp an ninh mới được áp dụng...', N'An ninh', N'published', 8, 301, '2025-01-22 09:00:00', '2025-01-22 09:00:00', N'[]'),
+(2010, N'Tin tức về cải thiện dịch vụ', N'Các cải tiến mới trong dịch vụ quản lý tòa nhà...', N'Tin tức', N'draft', 6, NULL, NULL, NULL, N'[]');
+GO
+
+-- POSTS (Media Consulting)
+-- Customers: 201-205 (cư dân)
+-- Apartments: 401-405
+INSERT INTO dbo.Posts (Id, title, content, senderId, apartmentId, topic, status, imageUrl) VALUES
+(3001, N'Ý kiến về việc cải thiện khu vực chung', N'Tôi đề xuất cải thiện khu vực chung với thêm cây xanh và ghế ngồi...', 201, 401, N'Đề xuất', N'approved', NULL),
+(3002, N'Phản ánh về hệ thống thang máy', N'Thang máy tòa A thường xuyên bị lỗi, cần kiểm tra và sửa chữa...', 202, 402, N'Phản ánh', N'pending', NULL),
+(3003, N'Đề xuất lắp đặt camera an ninh', N'Đề xuất lắp đặt thêm camera tại khu vực sảnh và bãi đỗ xe...', 203, 403, N'Đề xuất', N'approved', NULL),
+(3004, N'Cảm ơn ban quản lý', N'Cảm ơn ban quản lý đã xử lý nhanh vấn đề rò rỉ nước...', 204, 404, N'Cảm ơn', N'approved', NULL),
+(3005, N'Ý kiến về giờ giấc hoạt động', N'Đề xuất điều chỉnh giờ hoạt động của phòng gym...', 205, 405, N'Đề xuất', N'pending', NULL),
+(3006, N'Phản ánh về tiếng ồn', N'Có tiếng ồn từ căn hộ bên cạnh, cần xử lý...', 201, 401, N'Phản ánh', N'pending', NULL),
+(3007, N'Đề xuất tổ chức sự kiện', N'Đề xuất tổ chức chương trình giao lưu cho cư dân...', 202, 402, N'Đề xuất', N'approved', NULL),
+(3008, N'Ý kiến về phí dịch vụ', N'Đề xuất giảm phí dịch vụ trong mùa dịch...', 203, 403, N'Đề xuất', N'pending', NULL),
+(3009, N'Cảm ơn về dịch vụ bảo vệ', N'Cảm ơn đội ngũ bảo vệ đã hỗ trợ tận tình...', 204, 404, N'Cảm ơn', N'approved', NULL),
+(3010, N'Phản ánh về vệ sinh', N'Khu vực thang máy cần được vệ sinh thường xuyên hơn...', 205, 405, N'Phản ánh', N'pending', NULL);
+GO
+
+-- COMMENTS (Media Consulting)
+-- Customers: 201-205 (cư dân)
+-- Apartments: 401-405
+INSERT INTO dbo.Comments (Id, title, content, creatorId, apartmentId, type, status, feedbacks) VALUES
+(4001, N'Góp ý về dịch vụ', N'Tôi muốn góp ý về chất lượng dịch vụ vệ sinh...', 201, 401, N'Góp ý', N'resolved', N'[{"content": "Cảm ơn bạn đã góp ý. Chúng tôi sẽ cải thiện ngay.", "author": "Trần Thị Trinh", "createdAt": "2025-01-15T10:00:00"}]'),
+(4002, N'Đề xuất cải thiện', N'Đề xuất cải thiện hệ thống thông gió...', 202, 402, N'Đề xuất', N'resolved', N'[{"content": "Đề xuất của bạn rất hay. Chúng tôi sẽ xem xét.", "author": "Nguyễn Văn Media", "createdAt": "2025-01-16T09:00:00"}]'),
+(4003, N'Phản ánh sự cố', N'Có sự cố về hệ thống điện tại tầng 5...', 203, 403, N'Phản ánh', N'pending', N'[]'),
+(4004, N'Góp ý về an ninh', N'Đề xuất tăng cường an ninh vào ban đêm...', 204, 404, N'Góp ý', N'resolved', N'[{"content": "Chúng tôi sẽ tăng cường tuần tra vào ban đêm.", "author": "Lê Thị Truyền Thông", "createdAt": "2025-01-17T14:00:00"}]'),
+(4005, N'Đề xuất hoạt động', N'Đề xuất tổ chức hoạt động thể thao cho cư dân...', 205, 405, N'Đề xuất', N'pending', N'[]'),
+(4006, N'Góp ý về bãi đỗ xe', N'Bãi đỗ xe cần được quản lý tốt hơn...', 201, 401, N'Góp ý', N'resolved', N'[{"content": "Chúng tôi sẽ cải thiện hệ thống quản lý bãi đỗ xe.", "author": "Trần Thị Trinh", "createdAt": "2025-01-18T11:00:00"}]'),
+(4007, N'Phản ánh về tiếng ồn', N'Có tiếng ồn từ công trình xây dựng gần đó...', 202, 402, N'Phản ánh', N'pending', N'[]'),
+(4008, N'Đề xuất dịch vụ mới', N'Đề xuất thêm dịch vụ giặt ủi cho cư dân...', 203, 403, N'Đề xuất', N'resolved', N'[{"content": "Chúng tôi sẽ nghiên cứu và triển khai dịch vụ này.", "author": "Nguyễn Văn Media", "createdAt": "2025-01-19T15:00:00"}]'),
+(4009, N'Góp ý về vệ sinh', N'Khu vực sảnh cần được vệ sinh thường xuyên hơn...', 204, 404, N'Góp ý', N'pending', N'[]'),
+(4010, N'Cảm ơn ban quản lý', N'Cảm ơn ban quản lý đã xử lý nhanh các vấn đề...', 205, 405, N'Cảm ơn', N'resolved', N'[{"content": "Cảm ơn bạn đã đánh giá cao công việc của chúng tôi.", "author": "Lê Thị Truyền Thông", "createdAt": "2025-01-20T10:00:00"}]');
+GO
+
+-- NOTIFICATIONS (Media Consulting)
+-- Users: 6=Trần Thị Trinh, 7=Nguyễn Văn Media, 8=Lê Thị Truyền Thông
+-- Buildings: 301=Tòa A, 302=Tòa B, 303=Tòa C
+INSERT INTO dbo.Notifications (Id, title, content, type, senderId, buildingId, images, sendDate, isActive, editedToId) VALUES
+(5001, N'Thông báo bảo trì hệ thống nước', N'Sẽ có bảo trì hệ thống nước vào ngày 25/01/2025 từ 8h-12h...', N'Bảo trì', 6, 301, N'[]', '2025-01-22 08:00:00', 1, NULL),
+(5002, N'Thông báo khẩn cấp về an ninh', N'Yêu cầu cư dân cảnh giác với người lạ...', N'Khẩn Cấp', 7, 302, N'[]', '2025-01-21 18:00:00', 1, NULL),
+(5003, N'Thông báo sự kiện văn nghệ', N'Chương trình văn nghệ sẽ diễn ra vào tối 28/01/2025...', N'Sự kiện', 8, 303, N'[]', '2025-01-23 10:00:00', 1, NULL),
+(5004, N'Thông báo về vệ sinh', N'Lịch vệ sinh định kỳ sẽ được thực hiện vào thứ 2 hàng tuần...', N'Vệ sinh', 6, 301, N'[]', '2025-01-24 09:00:00', 1, NULL),
+(5005, N'Thông báo thanh toán phí', N'Thông báo về việc thanh toán phí dịch vụ tháng 2...', N'Thanh toán phí', 7, NULL, N'[]', '2025-01-25 08:00:00', 1, NULL),
+(5006, N'Thông báo về an ninh', N'Tăng cường an ninh vào các ngày lễ...', N'An ninh', 8, 302, N'[]', '2025-01-26 14:00:00', 1, NULL),
+(5007, N'Thông báo cuộc họp', N'Cuộc họp ban quản lý sẽ diễn ra vào ngày 30/01/2025...', N'Cuộc họp', 6, 303, N'[]', '2025-01-27 10:00:00', 1, NULL),
+(5008, N'Cảnh báo thời tiết', N'Cảnh báo mưa lớn trong những ngày tới...', N'Cảnh báo thời tiết', 7, NULL, N'[]', '2025-01-28 07:00:00', 1, NULL),
+(5009, N'Giới thiệu dịch vụ mới', N'Giới thiệu dịch vụ đặt phòng hội nghị online...', N'Giới thiệu dịch vụ', 8, 301, N'[]', '2025-01-29 11:00:00', 1, NULL),
+(5010, N'Thông báo chung', N'Thông báo về các quy định mới trong tòa nhà...', N'Chung', 6, NULL, N'[]', '2025-01-30 08:00:00', 1, NULL);
+GO
+
+-- VOTES (Media Consulting)
+-- Users: 6=Trần Thị Trinh, 7=Nguyễn Văn Media, 8=Lê Thị Truyền Thông
+-- Buildings: 301=Tòa A, 302=Tòa B, 303=Tòa C
+INSERT INTO dbo.Votes (Id, Title, StartDate, EndDate, CreatedById, buildingId) VALUES
+(6001, N'Biểu quyết về việc nâng cấp hệ thống thang máy', '2025-01-15 08:00:00', '2025-02-15 18:00:00', 6, 301),
+(6002, N'Biểu quyết về mức phí dịch vụ năm 2025', '2025-01-20 08:00:00', '2025-02-20 18:00:00', 7, NULL),
+(6003, N'Biểu quyết về việc tổ chức sự kiện văn nghệ', '2025-01-10 08:00:00', '2025-01-25 18:00:00', 8, 303),
+(6004, N'Biểu quyết về giờ hoạt động phòng gym', '2025-01-18 08:00:00', '2025-02-18 18:00:00', 6, 302),
+(6005, N'Biểu quyết về việc lắp đặt camera an ninh', '2025-01-12 08:00:00', '2025-02-12 18:00:00', 7, 301);
+GO
+
+-- VOTERESULTS (Media Consulting)
+-- Users: 1-8 (có thể là admin, manager, hoặc media_consulting_manager bỏ phiếu)
+-- Customers: 201-205 (cư dân bỏ phiếu)
+INSERT INTO dbo.VoteResults (Id, VoteId, UserId, ResidentId, choice) VALUES
+(7001, 6001, 1, NULL, N'Đồng ý'),
+(7002, 6001, 2, NULL, N'Đồng ý'),
+(7003, 6001, NULL, 201, N'Không đồng ý'),
+(7004, 6001, NULL, 202, N'Đồng ý'),
+(7005, 6001, NULL, 203, N'Đồng ý'),
+(7006, 6002, 1, NULL, N'Đồng ý'),
+(7007, 6002, 2, NULL, N'Không đồng ý'),
+(7008, 6002, NULL, 204, N'Đồng ý'),
+(7009, 6003, 1, NULL, N'Đồng ý'),
+(7010, 6003, 2, NULL, N'Đồng ý'),
+(7011, 6003, NULL, 205, N'Đồng ý'),
+(7012, 6003, NULL, 201, N'Không đồng ý'),
+(7013, 6004, 1, NULL, N'Đồng ý'),
+(7014, 6004, NULL, 202, N'Đồng ý'),
+(7015, 6005, 1, NULL, N'Đồng ý'),
+(7016, 6005, 2, NULL, N'Đồng ý'),
+(7017, 6005, NULL, 203, N'Đồng ý'),
+(7018, 6005, NULL, 204, N'Đồng ý'),
+(7019, 6005, NULL, 205, N'Đồng ý');
+GO
+
+-- TAX: Seed TaxTypes (idempotent behavior)
+DELETE FROM dbo.TaxRules;
+DELETE FROM dbo.TaxTypes;
+
+SET IDENTITY_INSERT dbo.TaxTypes ON;
+INSERT INTO dbo.TaxTypes (Id, Code, Name, DefaultRate, DefaultDirection) VALUES
+(1, 'VAT_OUTPUT', N'Thuế GTGT Đầu ra', 10.00, 'OUTPUT'),
+(2, 'VAT_INPUT', N'Thuế GTGT Đầu vào', 10.00, 'INPUT'),
+(3, 'MAINTENANCE_FEE', N'Phí Bảo Trì 2% (Miễn thuế)', 0.00, 'OUTPUT'),
+(4, 'VAT_RENTAL', N'Thuế GTGT (Cho thuê khoán)', 5.00, 'OUTPUT'),
+(5, 'PIT_RENTAL', N'Thuế TNCN (Cho thuê khoán)', 5.00, 'OUTPUT'),
+(6, 'LAND_TAX', N'Thuế Đất PNN (Thu hộ)', 0.00, 'OUTPUT');
+SET IDENTITY_INSERT dbo.TaxTypes OFF;
+GO
+
+-- TaxRules mapping (only if categories exist)
+DECLARE @VatOut INT = (SELECT Id FROM dbo.TaxTypes WHERE Code = 'VAT_OUTPUT');
+DECLARE @VatIn INT  = (SELECT Id FROM dbo.TaxTypes WHERE Code = 'VAT_INPUT');
+DECLARE @MaintFee INT = (SELECT Id FROM dbo.TaxTypes WHERE Code = 'MAINTENANCE_FEE');
+DECLARE @VatRental INT = (SELECT Id FROM dbo.TaxTypes WHERE Code = 'VAT_RENTAL');
+DECLARE @PitRental INT = (SELECT Id FROM dbo.TaxTypes WHERE Code = 'PIT_RENTAL');
+DECLARE @LandTax INT = (SELECT Id FROM dbo.TaxTypes WHERE Code = 'LAND_TAX');
+DECLARE @StartDate DATE = '2000-01-01';
+DECLARE @EndDate DATE = '2099-12-31';
+
+-- Tất cả các quy tắc thuế mặc định là TAX-INCLUSIVE (IsTaxInclusive = 1)
+-- Vì trong thực tế, khi kế toán nhập số tiền thu được, đó là số tiền đã bao gồm thuế
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 101)
+INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+VALUES (N'VAT 10% Phí Dịch Vụ', 101, @VatOut, 0, 10.00, 1, @StartDate, @EndDate, 100);
+
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 105)
+INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+VALUES (N'VAT 10% Phí Gửi Xe', 105, @VatOut, 0, 10.00, 1, @StartDate, @EndDate, 100);
+
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 106)
+INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+VALUES (N'VAT 10% Phí Phạt', 106, @VatOut, 0, 10.00, 1, @StartDate, @EndDate, 100);
+
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 107)
+INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+VALUES (N'VAT 10% Phí Tiện Ích', 107, @VatOut, 0, 10.00, 1, @StartDate, @EndDate, 100);
+
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 109)
+INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+VALUES (N'VAT 10% Lãi/Hoàn trả', 109, @VatOut, 0, 10.00, 1, @StartDate, @EndDate, 100);
+
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 119)
+INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+VALUES (N'VAT 10% Phí Quản Lý', 119, @VatOut, 0, 10.00, 1, @StartDate, @EndDate, 100);
+
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 108)
+BEGIN
+  INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+  VALUES (N'Thuế Khoán 5% VAT (Cho thuê)', 108, @VatRental, 0, 5.00, 1, @StartDate, @EndDate, 50);
+
+  INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+  VALUES (N'Thuế Khoán 5% PIT (Cho thuê)', 108, @PitRental, 0, 5.00, 1, @StartDate, @EndDate, 50);
+END;
+
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 120)
+INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+VALUES (N'Miễn Thuế Phí Bảo Trì 2%', 120, @MaintFee, 1, NULL, 1, @StartDate, @EndDate, 10);
+
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 121)
+INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+VALUES (N'Miễn Thuế Thu Hộ Thuế Đất', 121, @LandTax, 1, NULL, 1, @StartDate, @EndDate, 10);
+
+-- VAT Input rules for expense categories (thường là tax-exclusive vì hóa đơn mua vào đã tách rõ)
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 102)
+  INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+  VALUES (N'VAT 10% Input (OPEX)', 102, @VatIn, 0, 10.00, 0, @StartDate, @EndDate, 100);
+
+-- Lương nhân viên KHÔNG chịu thuế GTGT (theo luật thuế Việt Nam)
+-- Chỉ có thuế TNCN (thuế của người lao động, doanh nghiệp khấu trừ và nộp thay)
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 103)
+  INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+  VALUES (N'Miễn thuế GTGT - Lương nhân viên', 103, @VatIn, 1, NULL, 0, @StartDate, @EndDate, 100);
+
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 110)
+  INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+  VALUES (N'VAT 10% Input (Điện Chung)', 110, @VatIn, 0, 10.00, 0, @StartDate, @EndDate, 100);
+
+-- Điện nước (104): Có thể có VAT Input nếu có hóa đơn (thường là tax-exclusive)
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 104)
+  INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+  VALUES (N'VAT 10% Input (Điện Nước)', 104, @VatIn, 0, 10.00, 0, @StartDate, @EndDate, 100);
+
+-- Nước khu vực chung (111): Có thể có VAT Input nếu có hóa đơn (thường là tax-exclusive)
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 111)
+  INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+  VALUES (N'VAT 10% Input (Nước Chung)', 111, @VatIn, 0, 10.00, 0, @StartDate, @EndDate, 100);
+
+-- Vệ sinh & thu gom rác (112): Dịch vụ thuê ngoài, có VAT Input (tax-exclusive)
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 112)
+  INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+  VALUES (N'VAT 10% Input (Vệ sinh & Rác)', 112, @VatIn, 0, 10.00, 0, @StartDate, @EndDate, 100);
+
+-- An ninh / bảo vệ (113): 
+-- Nếu là dịch vụ thuê ngoài → có VAT Input
+-- Nếu là lương nhân viên → không chịu thuế GTGT (nhưng mô tả nói "Lương hoặc phí thuê dịch vụ")
+-- Để an toàn, giả định là dịch vụ thuê ngoài (có VAT Input)
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 113)
+  INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+  VALUES (N'VAT 10% Input (An ninh/Bảo vệ)', 113, @VatIn, 0, 10.00, 0, @StartDate, @EndDate, 100);
+
+-- Lương & phụ cấp nhân viên (114): KHÔNG chịu thuế GTGT (giống 103)
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 114)
+  INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+  VALUES (N'Miễn thuế GTGT - Lương & Phụ cấp', 114, @VatIn, 1, NULL, 0, @StartDate, @EndDate, 100);
+
+-- Bảo hiểm tòa nhà (115): Có VAT Input nếu có hóa đơn (tax-exclusive)
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 115)
+  INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+  VALUES (N'VAT 10% Input (Bảo hiểm)', 115, @VatIn, 0, 10.00, 0, @StartDate, @EndDate, 100);
+
+-- Thuế & lệ phí (116): KHÔNG chịu thuế GTGT (thuế không chịu thuế)
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 116)
+  INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+  VALUES (N'Miễn thuế GTGT - Thuế & Lệ phí', 116, @VatIn, 1, NULL, 0, @StartDate, @EndDate, 100);
+
+-- Chi phí văn phòng & quản trị (117): Có VAT Input nếu có hóa đơn (tax-exclusive)
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 117)
+  INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+  VALUES (N'VAT 10% Input (Văn phòng & Quản trị)', 117, @VatIn, 0, 10.00, 0, @StartDate, @EndDate, 100);
+
+-- Thuê ngoài / nhà thầu (118): Dịch vụ thuê ngoài, có VAT Input (tax-exclusive)
+IF EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 118)
+  INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+  VALUES (N'VAT 10% Input (Thuê ngoài/Nhà thầu)', 118, @VatIn, 0, 10.00, 0, @StartDate, @EndDate, 100);
+GO
+
+------------------------------------------------------------
+-- 3.4.1. MIGRATION: Cập nhật và bổ sung TaxRules cho các categories còn thiếu
+------------------------------------------------------------
+DECLARE @VatIn INT = (SELECT Id FROM dbo.TaxTypes WHERE Code = 'VAT_INPUT');
+DECLARE @StartDate DATE = '2000-01-01';
+DECLARE @EndDate DATE = '2099-12-31';
+
+-- 1.TaxRule cho Lương nhân viên (Category 103) - Miễn thuế GTGT
+IF EXISTS (SELECT 1 FROM dbo.TaxRules WHERE CategoryID = 103 AND TaxTypeID = @VatIn)
+BEGIN
+    UPDATE dbo.TaxRules
+    SET IsExempt = 1,
+        Name = N'Miễn thuế GTGT - Lương nhân viên',
+        RateOverride = NULL
+    WHERE CategoryID = 103 AND TaxTypeID = @VatIn;
+    PRINT 'Đã cập nhật TaxRule cho Category 103 (Lương nhân viên) thành miễn thuế GTGT.';
+END
+
+-- 2. Bổ sung TaxRules cho các expense categories còn thiếu
+-- Điện nước (104)
+IF NOT EXISTS (SELECT 1 FROM dbo.TaxRules WHERE CategoryID = 104 AND TaxTypeID = @VatIn)
+   AND EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 104)
+BEGIN
+    INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+    VALUES (N'VAT 10% Input (Điện Nước)', 104, @VatIn, 0, 10.00, 0, @StartDate, @EndDate, 100);
+    PRINT 'Đã thêm TaxRule cho Category 104 (Điện nước).';
+END
+
+-- Nước khu vực chung (111)
+IF NOT EXISTS (SELECT 1 FROM dbo.TaxRules WHERE CategoryID = 111 AND TaxTypeID = @VatIn)
+   AND EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 111)
+BEGIN
+    INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+    VALUES (N'VAT 10% Input (Nước Chung)', 111, @VatIn, 0, 10.00, 0, @StartDate, @EndDate, 100);
+    PRINT 'Đã thêm TaxRule cho Category 111 (Nước khu vực chung).';
+END
+
+-- Vệ sinh & thu gom rác (112)
+IF NOT EXISTS (SELECT 1 FROM dbo.TaxRules WHERE CategoryID = 112 AND TaxTypeID = @VatIn)
+   AND EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 112)
+BEGIN
+    INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+    VALUES (N'VAT 10% Input (Vệ sinh & Rác)', 112, @VatIn, 0, 10.00, 0, @StartDate, @EndDate, 100);
+    PRINT 'Đã thêm TaxRule cho Category 112 (Vệ sinh & thu gom rác).';
+END
+
+-- An ninh / bảo vệ (113)
+IF NOT EXISTS (SELECT 1 FROM dbo.TaxRules WHERE CategoryID = 113 AND TaxTypeID = @VatIn)
+   AND EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 113)
+BEGIN
+    INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+    VALUES (N'VAT 10% Input (An ninh/Bảo vệ)', 113, @VatIn, 0, 10.00, 0, @StartDate, @EndDate, 100);
+    PRINT 'Đã thêm TaxRule cho Category 113 (An ninh / bảo vệ).';
+END
+
+-- Lương & phụ cấp nhân viên (114) - Miễn thuế GTGT
+IF NOT EXISTS (SELECT 1 FROM dbo.TaxRules WHERE CategoryID = 114 AND TaxTypeID = @VatIn)
+   AND EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 114)
+BEGIN
+    INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+    VALUES (N'Miễn thuế GTGT - Lương & Phụ cấp', 114, @VatIn, 1, NULL, 0, @StartDate, @EndDate, 100);
+    PRINT 'Đã thêm TaxRule cho Category 114 (Lương & phụ cấp nhân viên) - Miễn thuế GTGT.';
+END
+
+-- Bảo hiểm tòa nhà (115)
+IF NOT EXISTS (SELECT 1 FROM dbo.TaxRules WHERE CategoryID = 115 AND TaxTypeID = @VatIn)
+   AND EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 115)
+BEGIN
+    INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+    VALUES (N'VAT 10% Input (Bảo hiểm)', 115, @VatIn, 0, 10.00, 0, @StartDate, @EndDate, 100);
+    PRINT 'Đã thêm TaxRule cho Category 115 (Bảo hiểm tòa nhà).';
+END
+
+-- Thuế & lệ phí (116) - Miễn thuế GTGT
+IF NOT EXISTS (SELECT 1 FROM dbo.TaxRules WHERE CategoryID = 116 AND TaxTypeID = @VatIn)
+   AND EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 116)
+BEGIN
+    INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+    VALUES (N'Miễn thuế GTGT - Thuế & Lệ phí', 116, @VatIn, 1, NULL, 0, @StartDate, @EndDate, 100);
+    PRINT 'Đã thêm TaxRule cho Category 116 (Thuế & lệ phí) - Miễn thuế GTGT.';
+END
+
+-- Chi phí văn phòng & quản trị (117)
+IF NOT EXISTS (SELECT 1 FROM dbo.TaxRules WHERE CategoryID = 117 AND TaxTypeID = @VatIn)
+   AND EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 117)
+BEGIN
+    INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+    VALUES (N'VAT 10% Input (Văn phòng & Quản trị)', 117, @VatIn, 0, 10.00, 0, @StartDate, @EndDate, 100);
+    PRINT 'Đã thêm TaxRule cho Category 117 (Chi phí văn phòng & quản trị).';
+END
+
+-- Thuê ngoài / nhà thầu (118)
+IF NOT EXISTS (SELECT 1 FROM dbo.TaxRules WHERE CategoryID = 118 AND TaxTypeID = @VatIn)
+   AND EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = 118)
+BEGIN
+    INSERT INTO dbo.TaxRules (Name, CategoryID, TaxTypeID, IsExempt, RateOverride, IsTaxInclusive, StartDate, EndDate, Priority)
+    VALUES (N'VAT 10% Input (Thuê ngoài/Nhà thầu)', 118, @VatIn, 0, 10.00, 0, @StartDate, @EndDate, 100);
+    PRINT 'Đã thêm TaxRule cho Category 118 (Thuê ngoài / nhà thầu).';
+END
+GO
+
+------------------------------------------------------------
+-- 3.5. MIGRATION: Thêm cột IsTaxInclusive cho database đã tồn tại
+------------------------------------------------------------
+-- Chạy script này nếu database đã tồn tại và cần cập nhật
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.TaxRules') AND name = 'IsTaxInclusive')
+BEGIN
+    ALTER TABLE dbo.TaxRules
+    ADD IsTaxInclusive BIT NOT NULL DEFAULT 1;
+    
+    -- Cập nhật tất cả các quy tắc hiện có: Output VAT = tax-inclusive (1), Input VAT = tax-exclusive (0)
+    UPDATE dbo.TaxRules
+    SET IsTaxInclusive = CASE 
+        WHEN tt.DefaultDirection = 'OUTPUT' THEN 1  -- Thuế đầu ra: số tiền đã bao gồm thuế
+        WHEN tt.DefaultDirection = 'INPUT' THEN 0    -- Thuế đầu vào: số tiền chưa thuế (hóa đơn mua vào đã tách rõ)
+        ELSE 1
+    END
+    FROM dbo.TaxRules tr
+    JOIN dbo.TaxTypes tt ON tr.TaxTypeID = tt.Id;
+    
+    PRINT 'Đã thêm cột IsTaxInclusive và cập nhật dữ liệu.';
+END
+GO
+
+------------------------------------------------------------
+-- 4. Sanity checks / helper indexes
+------------------------------------------------------------
+-- Ensure important indexes exist
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Transactions_InvoiceId' AND object_id = OBJECT_ID('dbo.Transactions'))
+BEGIN
+  CREATE INDEX IX_Transactions_InvoiceId ON dbo.Transactions(invoiceId);
+END
+GO
+
+IF OBJECT_ID('dbo.sp_CalculateTaxesForTransaction', 'P') IS NOT NULL
+    DROP PROCEDURE dbo.sp_CalculateTaxesForTransaction;
+GO
+
+/*
+Mục đích: Đây là "Tax Engine" chính.
+Đầu vào: ID của một giao dịch vừa được tạo.
+Đầu ra: Tự động tính toán và chèn các dòng thuế liên quan vào dbo.TransactionTaxes.
+*/
+CREATE PROCEDURE dbo.sp_CalculateTaxesForTransaction
+    @TransactionID INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    -- 1. Lấy chi tiết giao dịch gốc (base transaction)
+    DECLARE @BaseAmount DECIMAL(18,2);
+    DECLARE @CategoryID INT;
+    DECLARE @TransactionDate DATE;
+
+    SELECT 
+        @BaseAmount = t.amount,
+        @CategoryID = t.categoryId,
+        @TransactionDate = t.[date]
+    FROM 
+        dbo.Transactions t
+    WHERE 
+        t.Id = @TransactionID;
+
+    -- 2. Nếu không tìm thấy giao dịch hoặc không có category, thì thoát
+    IF @BaseAmount IS NULL OR @CategoryID IS NULL
+    BEGIN
+        -- Có thể ghi log lỗi ở đây nếu muốn
+        RETURN;
+    END;
+
+    -- 3. Xóa các mục thuế cũ (nếu có) để đảm bảo tính đúng đắn khi chạy lại
+    DELETE FROM dbo.TransactionTaxes
+    WHERE TransactionID = @TransactionID;
+
+    -- 4. Tìm các quy tắc thuế (TaxRules) áp dụng cho category này và còn hiệu lực
+    --   Và chèn kết quả tính toán vào bảng TransactionTaxes
+    --   HỖ TRỢ TAX-INCLUSIVE (bóc tách thuế): Nếu IsTaxInclusive = 1, số tiền nhập đã bao gồm thuế
+    INSERT INTO dbo.TransactionTaxes
+    (
+        TransactionID,
+        TaxTypeID,
+        BaseAmount,
+        AppliedRate,
+        TaxAmount,
+        TaxDirection,
+        CreatedAt
+    )
+    SELECT
+        @TransactionID,
+        rules.TaxTypeID,
+        
+        -- BaseAmount: Tiền hàng (chưa thuế)
+        -- Nếu IsTaxInclusive = 1: Bóc tách thuế từ số tiền đã bao gồm thuế
+        --   BaseAmount = TotalAmount / (1 + TaxRate/100)
+        -- Nếu IsTaxInclusive = 0: Số tiền đã là chưa thuế
+        --   BaseAmount = TotalAmount
+        CASE 
+            WHEN rules.IsTaxInclusive = 1 THEN 
+                @BaseAmount / (1.0 + ISNULL(rules.RateOverride, taxType.DefaultRate) / 100.0)
+            ELSE 
+                @BaseAmount
+        END AS BaseAmount,
+        
+        -- Sử dụng tỷ lệ ghi đè (RateOverride) nếu có, nếu không thì dùng tỷ lệ mặc định (DefaultRate)
+        ISNULL(rules.RateOverride, taxType.DefaultRate) AS AppliedRate,
+        
+        -- TaxAmount: Số tiền thuế
+        -- Nếu IsTaxInclusive = 1: TaxAmount = TotalAmount - BaseAmount (bóc tách)
+        -- Nếu IsTaxInclusive = 0: TaxAmount = BaseAmount * TaxRate (tính trên số chưa thuế)
+        CASE 
+            WHEN rules.IsTaxInclusive = 1 THEN 
+                @BaseAmount - (@BaseAmount / (1.0 + ISNULL(rules.RateOverride, taxType.DefaultRate) / 100.0))
+            ELSE 
+                @BaseAmount * ISNULL(rules.RateOverride, taxType.DefaultRate) / 100.0
+        END AS TaxAmount,
+        
+        taxType.DefaultDirection AS TaxDirection,
+        SYSUTCDATETIME()
+    FROM
+        dbo.TaxRules AS rules
+    JOIN
+        dbo.TaxTypes AS taxType ON rules.TaxTypeID = taxType.Id
+    WHERE
+        rules.CategoryID = @CategoryID
+        AND rules.IsExempt = 0 -- Chỉ áp dụng cho các quy tắc không được miễn thuế
+        AND @TransactionDate BETWEEN rules.StartDate AND rules.EndDate; -- Đảm bảo quy tắc còn hiệu lực
+
+END;
+GO
+
+---------------------------
+Create PROCEDURE dbo.sp_CalculateTaxesForInvoice
+    @InvoiceID INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    -- 1. Khai báo bảng tạm để chứa Transaction IDs
+    DECLARE @TransactionsToProcess TABLE (ID INT);
+    
+    INSERT INTO @TransactionsToProcess (ID)
+    SELECT Id
+    FROM dbo.Transactions
+    WHERE invoiceId = @InvoiceID;
+
+    -- 2. Lặp qua từng Transaction và gọi "bộ não" tính thuế chi tiết
+    DECLARE @CurrentTransactionID INT;
+    DECLARE transaction_cursor CURSOR FOR
+    SELECT ID FROM @TransactionsToProcess;
+
+    OPEN transaction_cursor;
+    FETCH NEXT FROM transaction_cursor INTO @CurrentTransactionID;
+
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        -- Gọi "bộ não" (Core 1) cho từng giao dịch
+        EXEC dbo.sp_CalculateTaxesForTransaction @TransactionID = @CurrentTransactionID;
+        FETCH NEXT FROM transaction_cursor INTO @CurrentTransactionID;
+    END;
+
+    CLOSE transaction_cursor;
+    DEALLOCATE transaction_cursor;
+
+    -- 3. Tóm tắt kết quả vào dbo.InvoiceTaxes
+    
+    -- 3a. Xóa tóm tắt cũ
+    DELETE FROM dbo.InvoiceTaxes WHERE InvoiceID = @InvoiceID;
+
+    -- 3b. Tính và chèn tóm tắt mới
+    INSERT INTO dbo.InvoiceTaxes
+    (
+        InvoiceID,
+        TaxTypeID,
+        TotalBaseAmount,
+        TotalTaxAmount
+    )
+    SELECT
+        @InvoiceID,
+        tt.TaxTypeID,
+        SUM(tt.BaseAmount) AS TotalBaseAmount,
+        SUM(tt.TaxAmount) AS TotalTaxAmount
+    FROM 
+        dbo.TransactionTaxes tt
+    WHERE 
+        tt.TransactionID IN (SELECT ID FROM @TransactionsToProcess)
+    -- Chỉ tóm tắt các khoản CÓ tính thuế (không phải miễn thuế)
+    -- Giả sử IsExempt = 0 (tính thuế)
+    AND NOT EXISTS (
+        SELECT 1 
+        FROM dbo.TaxRules r
+        JOIN dbo.Transactions tx ON tt.TransactionID = tx.Id
+        WHERE tx.categoryId = r.CategoryID 
+        AND r.TaxTypeID = tt.TaxTypeID
+        AND r.IsExempt = 1
+    )
+    GROUP BY
+        tt.TaxTypeID;
+
+    -- 4. Trả về kết quả
+    SELECT 
+        (SELECT COUNT(*) FROM @TransactionsToProcess) AS TransactionsProcessed,
+        (SELECT COUNT(*) FROM dbo.InvoiceTaxes WHERE InvoiceID = @InvoiceID) AS SummariesCreated;
+END;
+GO
+
+---------------------------
+-- Stored Procedure: sp_GetComprehensiveTaxReport
+-- Mục đích: Lấy báo cáo kê khai thuế tổng hợp
+-- Tách biệt rõ ràng 2 "trò chơi" thuế:
+--   1. VAT (Có cấn trừ Đầu vào / Đầu ra)
+--   2. Thuế Thu Hộ (Không cấn trừ)
+---------------------------
+IF OBJECT_ID('dbo.sp_GetComprehensiveTaxReport', 'P') IS NOT NULL
+    DROP PROCEDURE dbo.sp_GetComprehensiveTaxReport;
+GO
+
+CREATE PROCEDURE dbo.sp_GetComprehensiveTaxReport
+    @Month INT,
+    @Year INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    -- Quan trọng: Giả định mã (Code) trong bảng TaxTypes là
+    -- 'VAT_OUTPUT', 'VAT_INPUT', 'VAT_RENTAL', 'PIT_RENTAL'
+    
+    SELECT
+        -- 1. Trò chơi VAT (Dùng để cấn trừ)
+        ISNULL(SUM(CASE WHEN types.Code = 'VAT_OUTPUT' THEN taxes.TaxAmount ELSE 0 END), 0) AS TotalVatOutput,
+        ISNULL(SUM(CASE WHEN types.Code = 'VAT_INPUT' THEN taxes.TaxAmount ELSE 0 END), 0) AS TotalVatInput,
+        
+        -- 2. Trò chơi Thuế Thu Hộ (Nộp 100%, không cấn trừ)
+        ISNULL(SUM(CASE WHEN types.Code = 'VAT_RENTAL' THEN taxes.TaxAmount ELSE 0 END), 0) AS TotalVatRental,
+        ISNULL(SUM(CASE WHEN types.Code = 'PIT_RENTAL' THEN taxes.TaxAmount ELSE 0 END), 0) AS TotalPitRental
+        
+        -- (Có thể thêm các dòng SUM(CASE...) khác nếu có thêm loại thuế thu hộ)
+        
+    FROM 
+        dbo.TransactionTaxes AS taxes
+    JOIN 
+        dbo.Transactions AS trans ON taxes.TransactionID = trans.Id
+    JOIN 
+        dbo.TaxTypes AS types ON taxes.TaxTypeID = types.Id
+    WHERE 
+        MONTH(trans.[date]) = @Month AND YEAR(trans.[date]) = @Year;
+END;
+GO
+
+

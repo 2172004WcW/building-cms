@@ -1,0 +1,673 @@
+===============================================
+    TÓM TẮT DỰ ÁN BUILDING MANAGEMENT SYSTEM
+===============================================
+
+1. TÊN PROJECT
+---------------
+🏢 Building Management System (Hệ thống Quản lý Tòa nhà)
+- Tên mã: apartment-web
+- Phiên bản: 3.0
+- Mô tả: Hệ thống quản lý tài chính, vận hành, đấu thầu và truyền thông cho tòa nhà/chung cư
+
+2. MỤC TIÊU VÀ Ý NGHĨA
+---------------------
+🎯 Mục tiêu chính:
+- Số hóa và tự động hóa quá trình quản lý tòa nhà chung cư
+- Tạo hệ thống quản lý tập trung cho các hoạt động của tòa nhà
+- Cải thiện hiệu quả quản lý và dịch vụ cho cư dân
+- Tự động hóa tính toán thuế và báo cáo tài chính
+
+💡 Ý nghĩa và lợi ích:
+- Giải quyết vấn đề quản lý thủ công, thiếu minh bạch trong các tòa nhà
+- Tăng cường trải nghiệm người dùng cho cư dân
+- Hỗ trợ ban quản lý tòa nhà trong việc theo dõi và báo cáo
+- Tạo môi trường sống hiện đại, tiện lợi
+- Tự động tính thuế VAT và các loại thuế khác
+- Quản lý truyền thông và tư vấn: tin tức, thông báo, góp ý, biểu quyết
+- Tăng tính tương tác giữa ban quản lý và cư dân
+
+3. KIẾN TRÚC HỆ THỐNG
+---------------------
+📐 Mô hình kiến trúc: Client-Server (RESTful API)
+
+┌─────────────────────────────────────────────────────────┐
+│                    FRONTEND (React)                     │
+│  Port: 3000 (mặc định)                                  │
+│  - React 19.1.0                                          │
+│  - React Router DOM 7.6.0                               │
+│  - Bootstrap 5.3.2 + React Bootstrap                    │
+│  - Axios (HTTP Client)                                   │
+└──────────────────┬──────────────────────────────────────┘
+                    │ HTTP/REST API
+                    │ (JSON)
+┌───────────────────▼──────────────────────────────────────┐
+│              BACKEND (Express.js)                        │
+│  Port: 3002 (mặc định, có thể cấu hình)                  │
+│  - Express 4.21.2                                         │
+│  - CORS middleware                                        │
+│  - Body Parser                                            │
+│  File: sql-server.js (2,697+ dòng code)                   │
+└───────────────────┬──────────────────────────────────────┘
+                    │ SQL Queries
+                    │ (mssql driver)
+┌───────────────────▼──────────────────────────────────────┐
+│            DATABASE (Microsoft SQL Server)                │
+│  Port: 1433 (mặc định)                                    │
+│  Database: QUANLYTHUCHI                                    │
+│  - Hỗ trợ Windows Authentication (msnodesqlv8)           │
+│  - Hỗ trợ SQL Authentication                              │
+│  - Stored Procedures cho Tax Engine                       │
+└───────────────────────────────────────────────────────────┘
+
+4. CÁC CHỨC NĂNG CHÍNH
+---------------------
+🔐 Module Xác thực (Authentication):
+- Đăng nhập/Đăng ký người dùng
+- Quản lý token (JWT-like)
+- Phân quyền theo vai trò (Admin, Manager, Tender Manager)
+- Bảo mật thông tin người dùng
+- API: POST /auth/login, POST /auth/register, GET /auth/me
+
+👨‍💼 Module Quản trị viên (Admin):
+- Dashboard tổng quan hệ thống
+- Quản lý danh mục (Category Management) - CRUD đầy đủ
+- Giám sát toàn bộ hoạt động hệ thống
+- Dashboard Thuế với 3 tab:
+  * Tab 1: Tính thuế Hóa đơn (Invoice Tax Calculator)
+  * Tab 2: Báo cáo VAT theo tháng (VAT Report)
+  * Tab 3: Xem Quy tắc Thuế (Tax Rules Viewer)
+
+🏢 Module Quản lý tòa nhà (Manager):
+- Dashboard quản lý: Tổng quan tài chính, thống kê
+- Quản lý căn hộ (Apartment Management): CRUD, liên kết với cư dân
+- Quản lý tòa nhà (Building Management): CRUD
+- Quản lý cư dân (Resident Management): CRUD đầy đủ
+- Quản lý hóa đơn (Invoice Management):
+  * Tạo/sửa/xóa hóa đơn
+  * Hóa đơn có nhiều items (quan hệ 1:N)
+  * Tự động tạo giao dịch khi thanh toán
+  * Xuất PDF hóa đơn
+- Quản lý giao dịch (Transaction Management):
+  * CRUD giao dịch
+  * Tự động tính thuế khi tạo/sửa giao dịch
+  * Liên kết với hóa đơn và danh mục
+- Báo cáo tài chính (Financial Reports):
+  * Báo cáo thu chi theo tháng/năm
+  * Xuất báo cáo PDF
+
+🏗️ Module Quản lý đấu thầu (Tender Manager):
+- Dashboard đấu thầu: Tổng quan các gói thầu
+- Quản lý đấu thầu (Tender Management): CRUD gói thầu
+- Quản lý nhà thầu (Contractor Management): CRUD nhà thầu
+- Quản lý hồ sơ dự thầu (Bid Management):
+  * CRUD hồ sơ dự thầu
+  * Liên kết gói thầu và nhà thầu
+  * Theo dõi trạng thái dự thầu
+
+📢 Module Truyền thông - Tư vấn (Media Consulting):
+- Dashboard Media: Tổng quan tin tức, bài viết, thông báo
+- Quản lý Tin tức (News Management):
+  * CRUD tin tức
+  * Quản lý trạng thái (draft, published)
+  * Hỗ trợ nhiều hình ảnh (JSON array)
+  * Phân loại theo category
+- Quản lý Bài viết (Posts Management):
+  * CRUD bài viết từ cư dân
+  * Hỗ trợ hình ảnh base64 (NVARCHAR(MAX))
+  * Quản lý trạng thái (pending, approved, rejected)
+  * Phân loại theo topic
+- Quản lý Thông báo (Notifications Management):
+  * CRUD thông báo
+  * Hỗ trợ nhiều hình ảnh
+  * Quản lý trạng thái active/inactive
+  * Hỗ trợ chỉnh sửa thông báo (editedToId)
+- Quản lý Góp ý (Comments Management):
+  * Xem danh sách góp ý từ cư dân
+  * Quản lý feedbacks (JSON array)
+  * Xóa góp ý (isDeletedByAdmin)
+  * Phân loại theo type
+- Quản lý Biểu quyết (Votes Management):
+  * CRUD biểu quyết
+  * Quản lý thời gian (StartDate, EndDate)
+  * Xem kết quả biểu quyết (VoteResults)
+  * Theo dõi lựa chọn của cư dân
+
+💰 Module Hệ thống Thuế (Tax Engine) - ĐẶC BIỆT:
+- Tự động tính thuế cho giao dịch:
+  * Khi tạo giao dịch mới có categoryId
+  * Khi cập nhật giao dịch
+  * Gọi Stored Procedure: sp_CalculateTaxesForTransaction
+- Tự động tính thuế cho hóa đơn:
+  * Khi hóa đơn được thanh toán (status = 'paid' hoặc 'partial')
+  * Tự động tạo giao dịch từ invoice items
+  * Gọi Stored Procedure: sp_CalculateTaxesForInvoice
+- Báo cáo VAT:
+  * Tính VAT đầu ra (Output VAT)
+  * Tính VAT đầu vào (Input VAT)
+  * Tính VAT phải nộp (Net VAT = Output - Input)
+  * Báo cáo theo tháng/năm
+- Quản lý quy tắc thuế:
+  * Xem danh sách quy tắc thuế
+  * Quy tắc theo danh mục (Category)
+  * Quy tắc theo loại thuế (Tax Type)
+  * Hỗ trợ miễn thuế và tỷ lệ tùy chỉnh
+
+📊 Module Báo cáo và Thống kê:
+- Xuất báo cáo PDF (hóa đơn, báo cáo tài chính)
+- Thống kê tài chính theo tháng/năm
+- Báo cáo hoạt động
+- Dashboard với các chỉ số KPI
+
+5. CÔNG NGHỆ SỬ DỤNG
+-------------------
+🖥️ Frontend:
+- React 19.1.0 (JavaScript framework)
+- React Router DOM 7.6.0 (điều hướng và route guards)
+- Bootstrap 5.3.2 + React Bootstrap 2.8.0 (UI framework)
+- FontAwesome (@fortawesome/react-fontawesome) (icons)
+- React Icons (icons bổ sung)
+- Axios 1.9.0 (HTTP client)
+- AOS 2.3.4 + Animate.css 4.1.1 (animations)
+- jsPDF 3.0.1 + html2canvas 1.4.1 (xuất PDF)
+- Query String 9.1.2 (xử lý query parameters)
+
+⚙️ Backend:
+- Node.js (runtime)
+- Express 4.21.2 (web framework)
+- mssql 10.0.4 (SQL Server driver)
+- msnodesqlv8 4.5.0 (Windows Authentication support)
+- CORS 2.8.5 (CORS middleware)
+- Body Parser 1.20.2 (request parsing)
+
+📊 Database:
+- Microsoft SQL Server
+- Database name: QUANLYTHUCHI
+- Hỗ trợ cả Windows Authentication và SQL Authentication
+- Stored Procedures cho Tax Engine
+- File schema: DBQLThuChi.txt
+
+🛠️ Công cụ hỗ trợ:
+- Concurrently 8.2.2 (chạy đồng thời server và client)
+- React Testing Library (testing)
+- React Scripts 5.0.1 (build tools)
+
+6. CẤU TRÚC THƯ MỤC
+-------------------
+building-cms/
+├── building-cms/
+│   ├── src/                          # Mã nguồn React
+│   │   ├── apis/                     # API clients
+│   │   │   ├── axiosClient.js        # Axios instance với interceptors
+│   │   │   ├── handleApi.js          # Wrapper cho API calls
+│   │   │   └── fixPort.js            # Script fix port issues
+│   │   ├── components/               # Components tái sử dụng
+│   │   │   ├── common/               # Components chung
+│   │   │   │   ├── Pagination.jsx    # Component phân trang
+│   │   │   │   └── Pagination.css
+│   │   │   └── layout/               # Layout components
+│   │   │       ├── MainLayout.jsx    # Layout chính với sidebar
+│   │   │       ├── MediaConsultingLayout.jsx  # Layout cho Media Consulting
+│   │   │       ├── PageHeader.jsx    # Header cho các trang
+│   │   │       └── PageHeader.css
+│   │   ├── context/                  # React Context
+│   │   │   └── AuthContext.jsx       # Context quản lý authentication
+│   │   ├── hooks/                    # Custom React Hooks
+│   │   │   └── usePagination.js      # Hook phân trang
+│   │   ├── routers/                    # Route definitions
+│   │   │   ├── MainRouter.jsx        # Router chính
+│   │   │   ├── ProtectedRoute.jsx    # Route guard chung
+│   │   │   ├── AdminRoute.jsx        # Route guard cho Admin
+│   │   │   ├── ManagerRoute.jsx      # Route guard cho Manager
+│   │   │   ├── TenderManagerRoute.jsx # Route guard cho Tender Manager
+│   │   │   └── MediaConsultingManagerRoute.jsx # Route guard cho Media Consulting Manager
+│   │   ├── screens/                  # Screen components
+│   │   │   ├── admin/                # Admin screens
+│   │   │   │   ├── AdminDashboard.jsx
+│   │   │   │   └── CategoryManagement.jsx
+│   │   │   ├── auth/                 # Authentication screens
+│   │   │   │   ├── Login.jsx
+│   │   │   │   └── Register.jsx
+│   │   │   ├── manager/              # Manager screens
+│   │   │   │   ├── ManagerDashboard.jsx
+│   │   │   │   ├── ApartmentManagement.jsx
+│   │   │   │   ├── BuildingManagement.jsx
+│   │   │   │   ├── ResidentManagement.jsx
+│   │   │   │   ├── InvoiceManagement.jsx
+│   │   │   │   ├── TransactionManagement.jsx
+│   │   │   │   └── FinancialReports.jsx
+│   │   │   ├── tender/               # Tender management screens
+│   │   │   │   ├── TenderDashboard.jsx
+│   │   │   │   ├── TenderManagement.jsx
+│   │   │   │   ├── ContractorManagement.jsx
+│   │   │   │   └── BidManagement.jsx
+│   │   │   ├── media_consulting/     # Media Consulting screens
+│   │   │   │   ├── MediaConsultingDashboard.jsx
+│   │   │   │   ├── NewsList.jsx
+│   │   │   │   ├── NewsForm.jsx
+│   │   │   │   ├── NewsUpdateForm.jsx
+│   │   │   │   ├── NewsDetails.jsx
+│   │   │   │   ├── posts/            # Posts management
+│   │   │   │   │   ├── PostList.jsx
+│   │   │   │   │   ├── PostForm.jsx
+│   │   │   │   │   └── PostDetails.jsx
+│   │   │   │   ├── notifications/    # Notifications management
+│   │   │   │   │   ├── NotificationList.jsx
+│   │   │   │   │   ├── NotificationForm.jsx
+│   │   │   │   │   ├── NotificationUpdateForm.jsx
+│   │   │   │   │   └── NotificationDetails.jsx
+│   │   │   │   ├── comments/         # Comments management
+│   │   │   │   │   ├── CommentList.jsx
+│   │   │   │   │   ├── CommentDetails.jsx
+│   │   │   │   │   └── FeedbackForm.jsx
+│   │   │   │   └── votes/            # Votes management
+│   │   │   │       ├── VoteList.jsx
+│   │   │   │       ├── VoteForm.jsx
+│   │   │   │       ├── VoteDetails.jsx
+│   │   │   │       └── VoteResults.jsx
+│   │   │   ├── tax/                  # Tax management screens
+│   │   │   │   ├── TaxDashboard.jsx
+│   │   │   │   ├── InvoiceTaxCalculator.jsx
+│   │   │   │   ├── VATReport.jsx
+│   │   │   │   └── TaxRulesViewer.jsx
+│   │   │   ├── HomeScreen.jsx
+│   │   │   ├── ProfileScreen.jsx
+│   │   │   └── UnauthorizedScreen.jsx
+│   │   ├── utils/                    # Utility functions
+│   │   ├── App.js                    # Root component
+│   │   ├── index.js                  # Entry point
+│   │   └── index.css                 # Global styles
+│   ├── sql-server.js                 # Backend Express server (1,679 dòng)
+│   ├── db-config.js                  # Database configuration
+│   ├── DBQLThuChi.txt                # SQL schema script
+│   ├── package.json                  # Dependencies và scripts
+│   ├── README.md                     # Hướng dẫn cơ bản
+│   └── PROJECT_SUMMARY.txt          # File này
+
+7. API ENDPOINTS CHÍNH
+----------------------
+🔐 Authentication:
+- POST   /auth/register          - Đăng ký tài khoản
+- POST   /auth/login             - Đăng nhập
+- GET    /auth/me                - Lấy thông tin user hiện tại
+
+📊 Core Entities:
+- GET    /dashboard              - Thống kê tổng quan
+- GET    /categories             - Danh sách danh mục
+- POST   /categories             - Tạo danh mục mới
+- PUT    /categories/:id         - Cập nhật danh mục
+- DELETE /categories/:id         - Xóa danh mục
+
+- GET    /customers              - Danh sách cư dân
+- POST   /customers              - Tạo cư dân mới
+- PUT    /customers/:id          - Cập nhật cư dân
+- DELETE /customers/:id         - Xóa cư dân
+
+- GET    /buildings              - Danh sách tòa nhà
+- GET    /apartments             - Danh sách căn hộ
+- POST   /apartments             - Tạo căn hộ mới
+- PUT    /apartments/:id         - Cập nhật căn hộ
+- DELETE /apartments/:id         - Xóa căn hộ
+
+- GET    /transactions           - Danh sách giao dịch
+- POST   /transactions           - Tạo giao dịch (tự động tính thuế)
+- PUT    /transactions/:id       - Cập nhật giao dịch (tự động tính lại thuế)
+- DELETE /transactions/:id       - Xóa giao dịch
+
+- GET    /invoices               - Danh sách hóa đơn
+- GET    /invoices/:id           - Chi tiết hóa đơn (kèm items)
+- POST   /invoices               - Tạo hóa đơn mới
+- PUT    /invoices/:id           - Cập nhật hóa đơn
+- DELETE /invoices/:id           - Xóa hóa đơn
+
+- GET    /reports                - Danh sách báo cáo
+- GET    /reports/view           - Báo cáo với chi tiết
+
+🏗️ Tender Management:
+- GET    /contractors            - Danh sách nhà thầu
+- POST   /contractors           - Tạo nhà thầu mới
+- PUT    /contractors/:id        - Cập nhật nhà thầu
+- DELETE /contractors/:id        - Xóa nhà thầu
+
+- GET    /tenders                - Danh sách gói thầu
+- POST   /tenders                - Tạo gói thầu mới
+- PUT    /tenders/:id            - Cập nhật gói thầu
+- DELETE /tenders/:id            - Xóa gói thầu
+
+- GET    /bids                   - Danh sách hồ sơ dự thầu
+- POST   /bids                   - Tạo hồ sơ dự thầu mới
+- PUT    /bids/:id               - Cập nhật hồ sơ dự thầu
+- DELETE /bids/:id               - Xóa hồ sơ dự thầu
+
+💰 Tax Engine APIs:
+- GET    /taxes/rules                        - Lấy danh sách quy tắc thuế
+- POST   /taxes/calculate/transaction        - Tính thuế cho giao dịch
+- POST   /taxes/calculate/invoice/:invoiceId - Tính thuế cho hóa đơn
+- GET    /taxes/report/vat?month=X&year=Y    - Báo cáo VAT theo tháng
+- GET    /taxes/report/comprehensive         - Báo cáo tổng hợp thuế (VAT + Thuế Thu Hộ)
+
+📢 Media Consulting APIs:
+- GET    /news                              - Danh sách tin tức
+- GET    /news/:id                          - Chi tiết tin tức
+- POST   /news                              - Tạo tin tức mới
+- PUT    /news/:id                          - Cập nhật tin tức
+- DELETE /news/:id                          - Xóa tin tức
+
+- GET    /posts                             - Danh sách bài viết
+- GET    /posts/:id                         - Chi tiết bài viết
+- POST   /posts                             - Tạo bài viết mới
+- PUT    /posts/:id                         - Cập nhật bài viết
+- DELETE /posts/:id                         - Xóa bài viết
+
+- GET    /comments                          - Danh sách góp ý
+- GET    /comments/:id                      - Chi tiết góp ý
+- POST   /comments                          - Tạo góp ý mới
+- PUT    /comments/:id                      - Cập nhật góp ý
+- DELETE /comments/:id                      - Xóa góp ý
+
+- GET    /notifications                     - Danh sách thông báo
+- GET    /notifications/:id                 - Chi tiết thông báo
+- POST   /notifications                     - Tạo thông báo mới
+- PUT    /notifications/:id                 - Cập nhật thông báo
+- DELETE /notifications/:id                 - Xóa thông báo
+
+- GET    /votes                             - Danh sách biểu quyết
+- GET    /votes/:id                         - Chi tiết biểu quyết
+- POST   /votes                             - Tạo biểu quyết mới
+- PUT    /votes/:id                         - Cập nhật biểu quyết
+- DELETE /votes/:id                         - Xóa biểu quyết
+
+- GET    /vote-results                      - Danh sách kết quả biểu quyết
+
+🔍 Health Check:
+- GET    /health/db              - Kiểm tra kết nối database
+
+8. DATABASE SCHEMA (Các bảng chính)
+-----------------------------------
+👥 Quản lý người dùng:
+- Users              - Thông tin người dùng hệ thống
+  * Id, fullName, email, password, role, token
+
+📋 Quản lý danh mục:
+- Categories         - Danh mục (phí quản lý, phí dịch vụ, ...)
+  * Id, name, type, description
+
+🏢 Quản lý tòa nhà:
+- Buildings          - Tòa nhà
+  * Id, name, floors
+- Apartments         - Căn hộ
+  * Id, name, floor, buildingId, area, rooms, customerId
+- Customers          - Cư dân
+  * Id, name, email, phone, address
+
+💰 Quản lý tài chính:
+- Transactions       - Giao dịch
+  * Id, date, amount, type, description, categoryId, invoiceId, 
+    customerId, apartmentId, status
+- Invoices           - Hóa đơn
+  * Id, invoiceNumber, customerId, apartmentId, issueDate, dueDate,
+    status, totalAmount, paidAmount, paidDate, notes
+- InvoiceItems       - Chi tiết hóa đơn (quan hệ 1:N với Invoices)
+  * Id, invoiceId, description, amount, categoryId
+
+📊 Quản lý thuế:
+- TaxTypes           - Loại thuế (VAT, thuế khoán, ...)
+  * Id, Name, Code, DefaultRate, DefaultDirection
+- TaxRules           - Quy tắc thuế
+  * Id, Name, CategoryID, TaxTypeID, IsExempt, RateOverride,
+    StartDate, EndDate, Priority
+- TransactionTaxes  - Thuế của giao dịch
+  * Id, TransactionID, TaxTypeID, BaseAmount, AppliedRate,
+    TaxAmount, TaxDirection
+- InvoiceTaxes       - Thuế của hóa đơn (tổng hợp)
+  * Id, InvoiceID, TaxTypeID, TotalTaxAmount
+
+🏗️ Quản lý đấu thầu:
+- Contractors        - Nhà thầu
+  * Id, name, taxCode, email, phone, address,
+    representativeName, representativePosition, status
+- Tenders            - Gói thầu
+  * Id, code, name, description, estimatedBudget,
+    startDate, endDate, status
+- Bids               - Hồ sơ dự thầu
+  * Id, tenderId, contractorId, bidAmount, bidDate, status
+
+📢 Quản lý Truyền thông - Tư vấn:
+- News               - Tin tức
+  * Id, title, content, category, status, author,
+    sendDate, publishedDate, images (JSON array)
+- Posts              - Bài viết
+  * Id, title, content, senderName, topic, status,
+    imageUrl (NVARCHAR(MAX) - hỗ trợ base64)
+- Comments           - Góp ý
+  * Id, title, content, creator, type, status,
+    feedbacks (JSON array), isDeletedByAdmin
+- Notifications      - Thông báo
+  * Id, title, content, type, sender, images (JSON array),
+    sendDate, isActive, editedToId
+- Votes              - Biểu quyết
+  * Id, Title, StartDate, EndDate, CreatedBy
+- VoteResults        - Kết quả biểu quyết
+  * Id, VoteId, UserId, Resident_id, choice
+
+📈 Báo cáo:
+- Reports            - Báo cáo tài chính
+  * Id, month, year, totalIncome, totalExpense, balance
+- ReportDetails      - Chi tiết báo cáo
+  * Id, reportId, ...
+
+9. CẤU HÌNH VÀ PORTS
+--------------------
+🌐 Ports mặc định:
+- Frontend (React):     http://localhost:3000
+- Backend (Express):    http://localhost:3002
+- Database (SQL Server): localhost:1433
+
+⚙️ Cấu hình Database (db-config.js):
+- SQL_SERVER:          localhost (mặc định)
+- SQL_DATABASE:        QUANLYTHUCHI (mặc định)
+- SQL_PORT:            1433 (mặc định)
+- SQL_USER:            sa (mặc định)
+- SQL_PASSWORD:        @Aa123456 (mặc định)
+- USE_MSNODESQLV8:     false (dùng SQL Auth) hoặc true (dùng Windows Auth)
+
+📝 Biến môi trường (có thể override):
+- PORT:                Port cho backend (mặc định: 3002)
+- SQL_SERVER:          Địa chỉ SQL Server
+- SQL_DATABASE:        Tên database
+- SQL_USER:            Username
+- SQL_PASSWORD:        Password
+- USE_MSNODESQLV8:     true/false
+
+10. HƯỚNG DẪN CHẠY DỰ ÁN
+------------------------
+📦 Cài đặt:
+1. Đảm bảo đã cài đặt:
+   - Node.js (phiên bản 20 trở lên)
+   - Microsoft SQL Server
+   - SQL Server Management Studio (SSMS) - tùy chọn
+
+2. Clone repository và cài đặt dependencies:
+   ```bash
+   cd building-cms/building-cms
+   npm install
+   ```
+
+3. Setup Database:
+   - Mở SQL Server Management Studio
+   - Chạy script DBQLThuChi.txt để tạo database và schema
+   - Hoặc import file DBQLThuChi.txt vào SQL Server
+
+4. Cấu hình kết nối Database:
+   - Mở file db-config.js
+   - Cập nhật thông tin kết nối (server, database, user, password)
+   - Hoặc sử dụng biến môi trường
+
+🚀 Chạy ứng dụng:
+
+Cách 1: Chạy cả Frontend + Backend cùng lúc (KHUYẾN NGHỊ):
+```bash
+npm run dev-sql
+```
+- Backend sẽ chạy tại: http://localhost:3002
+- Frontend sẽ chạy tại: http://localhost:3000
+
+Cách 2: Chạy riêng lẻ:
+```bash
+# Terminal 1: Chạy Backend
+npm run sql-server
+
+# Terminal 2: Chạy Frontend
+npm start
+```
+
+✅ Kiểm tra:
+- Backend: Mở http://localhost:3002/health/db để kiểm tra kết nối DB
+- Frontend: Mở http://localhost:3000 trong trình duyệt
+
+11. ĐỐI TƯỢNG SỬ DỤNG CHÍNH
+---------------------------
+👥 Người dùng hệ thống:
+- Ban quản lý tòa nhà (Building Managers)
+- Quản trị viên hệ thống (System Administrators)
+- Nhân viên quản lý đấu thầu (Tender Managers)
+- Nhân viên quản lý truyền thông - tư vấn (Media Consulting Managers)
+- Cư dân tòa nhà (Residents) - thông qua quản lý
+
+🎭 Phân quyền người dùng:
+- Admin:
+  * Toàn quyền hệ thống
+  * Quản lý danh mục
+  * Truy cập Dashboard Thuế
+  * Quản lý Media Consulting (tin tức, bài viết, thông báo, góp ý, biểu quyết)
+  * Xem tất cả modules
+- Manager:
+  * Quản lý tòa nhà và cư dân
+  * Quản lý hóa đơn và giao dịch
+  * Xem báo cáo tài chính
+  * Quản lý căn hộ
+- Tender Manager:
+  * Quản lý đấu thầu và nhà thầu
+  * Quản lý hồ sơ dự thầu
+  * Xem dashboard đấu thầu
+- Media Consulting Manager:
+  * Quản lý tin tức (News)
+  * Quản lý bài viết từ cư dân (Posts)
+  * Quản lý thông báo (Notifications)
+  * Quản lý góp ý từ cư dân (Comments)
+  * Quản lý biểu quyết (Votes)
+  * Xem kết quả biểu quyết (VoteResults)
+  * Dashboard Media Consulting
+
+12. TÍNH NĂNG ĐẶC BIỆT
+---------------------
+✨ Tự động hóa:
+1. Tự động tính thuế:
+   - Khi tạo/sửa giao dịch có categoryId → tự động gọi Tax Engine
+   - Khi hóa đơn được thanh toán → tự động tạo giao dịch và tính thuế
+   - Sử dụng Stored Procedures để đảm bảo tính nhất quán
+
+2. Đồng bộ dữ liệu:
+   - Hóa đơn ↔ Giao dịch ↔ Thuế được đồng bộ tự động
+   - Khi cập nhật hóa đơn → tự động cập nhật giao dịch liên quan
+   - Khi xóa giao dịch → tự động xóa thuế liên quan (CASCADE)
+
+3. Smart Category Resolution:
+   - Hỗ trợ gửi categoryId dạng số hoặc tên (string)
+   - Tự động tra cứu ID nếu gửi tên danh mục
+
+🔒 Bảo mật:
+- Route Guards: ProtectedRoute, AdminRoute, ManagerRoute, TenderManagerRoute
+- Token-based authentication
+- CORS được cấu hình
+- Input validation và sanitization
+
+📱 Responsive Design:
+- Hỗ trợ mobile với sidebar có thể thu gọn
+- Bootstrap responsive grid system
+- Touch-friendly interface
+
+📄 Export & Reports:
+- Xuất hóa đơn ra PDF
+- Xuất báo cáo tài chính ra PDF
+- Báo cáo VAT theo tháng/năm
+
+13. TIẾN ĐỘ PHÁT TRIỂN
+---------------------
+✅ Đã hoàn thành:
+- Cấu trúc project và setup môi trường
+- Hệ thống authentication và phân quyền
+- Giao diện dashboard cho các vai trò
+- Module quản lý căn hộ và tòa nhà
+- Module quản lý cư dân
+- Module quản lý hóa đơn và giao dịch
+- Module đấu thầu và nhà thầu
+- Module Truyền thông - Tư vấn (Media Consulting):
+  * Quản lý tin tức (News) - CRUD đầy đủ
+  * Quản lý bài viết (Posts) - hỗ trợ base64 images
+  * Quản lý thông báo (Notifications) - với tính năng chỉnh sửa
+  * Quản lý góp ý (Comments) - với feedbacks
+  * Quản lý biểu quyết (Votes) - với kết quả biểu quyết
+  * Dashboard Media Consulting
+  * Layout riêng cho Media Consulting Manager
+- Hệ thống xuất báo cáo PDF
+- Tax Engine với tự động tính thuế
+- Báo cáo VAT và báo cáo tổng hợp thuế
+- Quản lý quy tắc thuế
+- Tự động đồng bộ hóa đơn ↔ giao dịch ↔ thuế
+
+🔄 Đang phát triển:
+- Tối ưu hóa giao diện người dùng
+- Cải thiện hiệu suất hệ thống
+- Thêm tính năng thông báo real-time
+- Tối ưu hóa Tax Engine
+
+📋 Cần hoàn thiện:
+- Testing toàn diện hệ thống (Unit tests, Integration tests)
+- Tối ưu hóa database (indexes, query optimization)
+- Bảo mật nâng cao (encryption, rate limiting)
+- Documentation chi tiết API
+- Error handling và logging nâng cao
+- Backup và recovery procedures
+
+14. KẾT QUẢ MONG ĐỢI
+------------------
+🎯 Sản phẩm cuối cùng:
+- Hệ thống quản lý tòa nhà hoàn chỉnh, thân thiện với người dùng
+- Giao diện responsive, hiện đại trên mọi thiết bị
+- Tự động hóa các quy trình quản lý thủ công
+- Báo cáo chi tiết và minh bạch
+- Hệ thống bảo mật cao, đáng tin cậy
+- Tax Engine tự động tính toán thuế chính xác
+
+📈 Lợi ích dài hạn:
+- Giảm chi phí vận hành tòa nhà
+- Tăng sự hài lòng của cư dân
+- Cải thiện hiệu quả quản lý
+- Tạo nền tảng cho việc mở rộng quy mô
+- Tự động hóa tính thuế giảm sai sót
+- Báo cáo tài chính minh bạch, dễ kiểm tra
+
+15. LƯU Ý QUAN TRỌNG
+-------------------
+⚠️ Khi phát triển:
+- Luôn kiểm tra kết nối database trước khi chạy
+- Đảm bảo SQL Server đang chạy trước khi start backend
+- Kiểm tra port 3002 và 3000 có bị chiếm dụng không
+- Sử dụng npm run dev-sql để chạy cả 2 server cùng lúc
+- Kiểm tra file db-config.js có đúng thông tin kết nối
+
+⚠️ Về Tax Engine:
+- Tax Engine tự động chạy khi tạo/sửa giao dịch hoặc thanh toán hóa đơn
+- Cần đảm bảo Stored Procedures đã được tạo trong database
+- Kiểm tra TaxRules và TaxTypes đã có dữ liệu mẫu
+
+⚠️ Về Database:
+- Backup database thường xuyên
+- Không xóa dữ liệu trực tiếp trong production
+- Sử dụng transactions cho các thao tác quan trọng
+
+===============================================
+Ngày cập nhật: 2025-01
+Phiên bản: 3.0 (Cập nhật với Media Consulting Module)
+Tác giả: Nhóm 1 - Building CMS
+===============================================

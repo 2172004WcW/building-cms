@@ -1,0 +1,111 @@
+/* File: building-cms/src/screens/tax/TaxDashboard.css */
+/* Cải thiện giao diện Tab và Animations */
+
+.tax-dashboard-container {
+    animation: fadeIn 0.3s ease-in;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.tax-dashboard-tabs .nav-link {
+    font-size: 1.1rem;
+    font-weight: 500;
+    color: #495057;
+    border-top-left-radius: 0.5rem;
+    border-top-right-radius: 0.5rem;
+    transition: all 0.3s ease;
+    padding: 0.75rem 1.25rem;
+    position: relative;
+}
+
+.tax-dashboard-tabs .nav-link:hover {
+    color: #0d6efd;
+    background-color: #f8f9fa;
+    transform: translateY(-2px);
+}
+
+.tax-dashboard-tabs .nav-link.active {
+    font-weight: 600;
+    color: #0d6efd;
+    background-color: #ffffff;
+    border-bottom: 3px solid #0d6efd;
+    box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.tab-content {
+    background-color: #ffffff;
+    padding: 1.5rem;
+    border-radius: 0 0 0.5rem 0.5rem;
+    border: 1px solid #dee2e6;
+    border-top: none;
+    animation: slideIn 0.3s ease-out;
+    min-height: 400px;
+}
+
+@keyframes slideIn {
+    from {
+        opacity: 0;
+        transform: translateX(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+/* Stat Cards Animation */
+.stat-card {
+    transition: all 0.3s ease;
+    animation: fadeInUp 0.5s ease-out;
+}
+
+.stat-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15) !important;
+}
+
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Table improvements */
+.table-hover tbody tr {
+    transition: background-color 0.2s ease;
+}
+
+.table-hover tbody tr:hover {
+    background-color: #f8f9fa !important;
+    cursor: pointer;
+}
+
+/* Card improvements */
+.card {
+    transition: box-shadow 0.3s ease;
+    border: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.card:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.card-header {
+    font-weight: 600;
+    border-bottom: 2px solid #dee2e6;
+}
